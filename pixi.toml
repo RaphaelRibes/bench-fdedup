@@ -61,6 +61,7 @@ rust = ">=1.70, <2"              # Compiler FDedup
 
 # Python et librairies
 python = "3.12.*"                # Version stable pour snakemake
+gcc = ">=15.2.0,<15.3"
 
 [pypi-dependencies]
 snakemake = "==8.27.1"
