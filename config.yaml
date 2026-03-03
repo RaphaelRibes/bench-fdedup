@@ -1,0 +1,40 @@
+sizes_gb: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100]
+tools:
+  - name: "fdedup"
+    cmd: "scripts/wrap_fdedup.sh"
+    supports_compressed_in: true
+    supports_compressed_out: true
+    supports_decompressed_out: true # A vérifier dans le wrapper
+  - name: "fastp"
+    cmd: "scripts/wrap_fastp.sh"
+    supports_compressed_in: true
+    supports_compressed_out: true
+    supports_decompressed_out: false # Fastp force gzip, voir wrapper pour workaround stdout
+  - name: "fastuniq"
+    cmd: "scripts/wrap_fastuniq.sh"
+    supports_compressed_in: false # Nécessite décompression préalable ou pipe
+    supports_compressed_out: false # Output FASTQ/FASTA brut généralement
+    supports_decompressed_out: true
+  - name: "clumpify"
+    cmd: "scripts/wrap_clumpify.sh"
+    supports_compressed_in: true
+    supports_compressed_out: true
+    supports_decompressed_out: true
+
+scenarios:
+  - id: "cin_cout"
+    in_ext: ".fastq.gz"
+    out_ext: ".fastq.gz"
+  - id: "cin_dout"
+    in_ext: ".fastq.gz"
+    out_ext: ".fastq"
+  - id: "din_cout"
+    in_ext: ".fastq"
+    out_ext: ".fastq.gz"
+  - id: "din_dout"
+    in_ext: ".fastq"
+    out_ext: ".fastq"
+
+resources:
+  max_ram_gb: 50
+  reference: "resources/hg38.fa"

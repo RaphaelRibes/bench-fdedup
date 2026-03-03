@@ -1,0 +1,28 @@
+# profiles/slurm/config.yaml
+executor: slurm
+
+default-resources:
+  - mem_mb=51200
+  - threads=4
+
+slurm-account: "your_account"
+slurm-partition: "your_partition"
+slurm-time: "48:00:00"
+slurm-job-name: "bench_fdedup"
+
+slurm-extra-args: "--mail-type=END,FAIL --mail-user=your.email@univ.fr"
+
+# Gestion des ressources par règle
+set-resources:
+  simulate_data:
+    mem_mb: 8000
+    time_min: 60
+  benchmark_tool:
+    mem_mb: 51200
+    time_min: 180
+  aggregate_results:
+    mem_mb: 4000
+    time_min: 30
+  plot_comparison:
+    mem_mb: 2000
+    time_min: 15
