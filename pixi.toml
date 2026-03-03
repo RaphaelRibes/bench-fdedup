@@ -10,16 +10,15 @@ version = "0.1.0"
 # ============================================================================
 
 [tasks]
-# Installation manuelle d'ART (si le package conda n'est pas disponible)
+# Installation manuelle d'ART (fallback si le package conda échoue)
 install-art-manual = """
-    echo "=== Installing ART manually ===" && \
-    mkdir -p tools/ART && \
-    cd tools/ART && \
-    wget -q http://www.niehs.nih.gov/research/resources/assets/docs/art_illumina2.5.8_linux.tar.gz && \
-    tar -xzf art_illumina2.5.8_linux.tar.gz && \
-    chmod +x art_illumina && \
-    echo "ART installed at tools/ART/art_illumina"
-    """
+mkdir -p tools/ART && \
+cd tools/ART && \
+wget -q http://www.niehs.nih.gov/research/resources/assets/docs/art_illumina2.5.8_linux.tar.gz && \
+tar -xzf art_illumina2.5.8_linux.tar.gz && \
+chmod +x art_illumina && \
+echo "ART installed at tools/ART/art_illumina"
+"""
 
 # Installation et setup
 install = "pixi install"
@@ -27,166 +26,112 @@ setup = { depends-on = ["install", "build-fdedup", "download-reference"] }
 
 # Build FDedup depuis GitLab
 build-fdedup = """
-    echo "=== Building FDedup ===" && \
-    if [ ! -d "tools/fdedup" ]; then \
-        git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git tools/fdedup; \
-    fi && \
-    cd tools/fdedup && \
-    cargo build --release && \
-    echo "FDedup built successfully at tools/fdedup/target/release/fdedup"
-    """
+echo "=== Building FDedup ===" && \
+if [ ! -d "tools/fdedup" ]; then \
+    git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git tools/fdedup; \
+fi && \
+cd tools/fdedup && \
+cargo build --release && \
+echo "FDedup built successfully"
+"""
 
 # Téléchargement du génome de référence
 download-reference = """
-    echo "=== Downloading Reference Genome ===" && \
-    mkdir -p resources && \
-    if [ ! -f "resources/hg38.fa" ]; then \
-        wget -q -O resources/hg38.fa.gz \
-            "ftp://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/GRCh38.primary_assembly.genome.fa.gz" && \
-        pigz -d resources/hg38.fa.gz && \
-        echo "Reference genome downloaded"; \
-    else \
-        echo "Reference genome already exists"; \
-    fi
-    """
+echo "=== Downloading Reference Genome ===" && \
+mkdir -p resources && \
+if [ ! -f "resources/hg38.fa" ]; then \
+    wget -q -O resources/hg38.fa.gz "ftp://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/GRCh38.primary_assembly.genome.fa.gz" && \
+    pigz -d resources/hg38.fa.gz && \
+    echo "Reference genome downloaded"; \
+else \
+    echo "Reference genome already exists"; \
+fi
+"""
 
-# ============================================================================
-# SNAKEMAKE WORKFLOW COMMANDS
-# ============================================================================
-
-# Run complet sur Slurm (production)
+# Run complet sur Slurm
 run = """
-    echo "=== Running Full Benchmark on Slurm ===" && \
-    snakemake \
-        --profile profiles/slurm \
-        --cores 100 \
-        --latency-wait 60 \
-        --rerun-incomplete \
-        --keep-going \
-        --notemp \
-        --use-conda \
-        --jobs 50
-    """
+echo "=== Running Full Benchmark on Slurm ===" && \
+snakemake --profile profiles/slurm --cores 100 --latency-wait 60 --rerun-incomplete --keep-going --notemp --use-conda --jobs 50
+"""
 
-# Run local pour test (petites tailles)
+# Run local pour test
 run-local = """
-    echo "=== Running Local Test Benchmark ===" && \
-    snakemake \
-        --cores 4 \
-        --config sizes_gb="[5,10,15]" \
-        --rerun-incomplete \
-        --keep-going \
-        --use-conda \
-        --local-cores 2
-    """
+echo "=== Running Local Test Benchmark ===" && \
+snakemake --cores 4 --config sizes_gb="[5,10,15]" --rerun-incomplete --keep-going --use-conda --local-cores 2
+"""
 
-# Dry-run (vérification du workflow sans exécution)
+# Dry-run
 dry-run = """
-    echo "=== Snakemake Dry-Run (No Execution) ===" && \
-    snakemake \
-        --dry-run \
-        --cores 1 \
-        --config sizes_gb="[5,10]" \
-        --notemp \
-        --use-conda \
-        | tee results/logs/dryrun_$(date +%Y%m%d_%H%M%S).log
-    """
+echo "=== Snakemake Dry-Run ===" && \
+snakemake --dry-run --cores 1 --config sizes_gb="[5,10]" --notemp --use-conda | tee results/logs/dryrun_$(date +%Y%m%d_%H%M%S).log
+"""
 
-# Unlock (enlever les locks Snakemake en cas de crash)
+# Unlock
 unlock = """
-    echo "=== Unlocking Snakemake Directory ===" && \
-    snakemake --unlock --profile profiles/slurm 2>&1 || \
-    snakemake --unlock --cores 1 2>&1 || \
-    echo "Warning: Unlock may have failed, check .snakemake/locks/"
-    """
+echo "=== Unlocking Snakemake ===" && \
+(snakemake --unlock --profile profiles/slurm || snakemake --unlock --cores 1) || echo "Warning: Unlock failed"
+"""
 
-# Cleanup locks manuellement
+# Clean locks
 clean-locks = """
-    echo "=== Manually Cleaning Locks ===" && \
-    rm -rf .snakemake/locks/* && \
-    rm -rf .snakemake/incomplete/* && \
-    echo "Locks cleaned"
-    """
+echo "=== Cleaning Locks ===" && \
+rm -rf .snakemake/locks/* .snakemake/incomplete/* && \
+echo "Locks cleaned"
+"""
 
-# ============================================================================
-# RESULTS MANAGEMENT
-# ============================================================================
-
-# Aggregate results only (si déjà run)
+# Aggregate
 aggregate = """
-    echo "=== Aggregating Results ===" && \
-    snakemake \
-        results/metrics/consolidated_benchmark.csv \
-        --cores 1 \
-        --rerun-incomplete \
-        --use-conda
-    """
+echo "=== Aggregating Results ===" && \
+snakemake results/metrics/consolidated_benchmark.csv --cores 1 --rerun-incomplete --use-conda
+"""
 
-# Plot only (si déjà aggregated)
+# Plot
 plot = """
-    echo "=== Generating Plots ===" && \
-    snakemake \
-        results/plots/ \
-        --cores 4 \
-        --rerun-incomplete \
-        --use-conda
-    """
+echo "=== Generating Plots ===" && \
+snakemake results/plots/ --cores 4 --rerun-incomplete --use-conda
+"""
 
-# Clean results (garder logs, supprimer outputs)
+# Clean results
 clean-results = """
-    echo "=== Cleaning Results (keeping logs) ===" && \
-    rm -rf results/simulated_data/*.fastq && \
-    rm -rf results/simulated_data/*.fastq.gz && \
-    rm -rf results/simulated_data/*_fdedup.* && \
-    rm -rf results/simulated_data/*_fastp.* && \
-    rm -rf results/simulated_data/*_fastuniq.* && \
-    rm -rf results/simulated_data/*_clumpify.* && \
-    echo "Results cleaned, logs preserved"
-    """
+echo "=== Cleaning Results ===" && \
+rm -rf results/simulated_data/*.fastq results/simulated_data/*.fastq.gz results/simulated_data/*_fdedup.* results/simulated_data/*_fastp.* results/simulated_data/*_fastuniq.* results/simulated_data/*_clumpify.* && \
+echo "Results cleaned, logs preserved"
+"""
 
-# Clean everything (reset complet)
+# Clean all
 clean-all = """
-    echo "=== Full Cleanup ===" && \
-    rm -rf results/ && \
-    rm -rf .snakemake/ && \
-    rm -rf tools/fdedup/target/ && \
-    echo "Full cleanup complete"
-    """
+echo "=== Full Cleanup ===" && \
+rm -rf results/ .snakemake/ tools/fdedup/target/ && \
+echo "Full cleanup complete"
+"""
 
-# Status check
+# Status
 status = """
-    echo "=== Snakemake Status ===" && \
-    snakemake --list 2>&1 | head -50
-    """
+echo "=== Snakemake Status ===" && \
+snakemake --list 2>&1 | head -50
+"""
 
-# DAG visualization
+# DAG
 dag = """
-    echo "=== Generating DAG Visualization ===" && \
-    mkdir -p results/plots && \
-    snakemake \
-        --dag \
-        --config sizes_gb="[5,10]" \
-        | dot -Tpng > results/plots/workflow_dag.png && \
-    echo "DAG saved to results/plots/workflow_dag.png"
-    """
+echo "=== Generating DAG ===" && \
+mkdir -p results/plots && \
+snakemake --dag --config sizes_gb="[5,10]" | dot -Tpng > results/plots/workflow_dag.png && \
+echo "DAG saved"
+"""
 
-# ============================================================================
-# SLURM MANAGEMENT
-# ============================================================================
-
-# Check Slurm jobs
+# Slurm status
 slurm-status = """
-    echo "=== Your Slurm Jobs ===" && \
-    squeue -u $USER | grep -E "bench_fdedup|snakemake" || echo "No running jobs"
-    """
+echo "=== Slurm Jobs ===" && \
+squeue -u $USER | grep -E "bench_fdedup|snakemake" || echo "No running jobs"
+"""
 
-# Cancel all benchmark jobs
+# Slurm cancel
 slurm-cancel = """
-    echo "=== Cancelling All Benchmark Jobs ===" && \
-    scancel -u $USER -n "bench_fdedup" && \
-    scancel -u $USER -n "snakemake" && \
-    echo "Jobs cancelled"
-    """
+echo "=== Cancelling Jobs ===" && \
+scancel -u $USER -n "bench_fdedup" && \
+scancel -u $USER -n "snakemake" && \
+echo "Jobs cancelled"
+"""
 
 # ============================================================================
 # DEPENDENCIES - CORRIGÉES
