@@ -3,38 +3,42 @@ set -e
 
 echo "=== Building FDedup ==="
 
-# 1. Nettoyage environnemental pour éviter les conflits de linker
-# On désactive temporairement les variables d'environnement de Conda qui forcent l'usage de son propre compiler
+# 1. CRITIQUE: Forcer Rust à utiliser le linker système
+# Le problème est que rustc (de Conda) utilise son propre linker par défaut
+export RUSTFLAGS="-C linker=$(which gcc)"
 export CC=$(which gcc)
 export CXX=$(which g++)
+
+# 2. Désactiver les variables Conda qui interfèrent
 unset CONDA_BUILD_CROSS_COMPILATION
 unset HOST_CC
 unset HOST_CXX
+unset CPPFLAGS
+unset LDFLAGS
 
-echo "Using system compiler: $CC"
-echo "Using system C++ compiler: $CXX"
+echo "Using Rust linker: $(which gcc)"
+echo "RUSTFLAGS: $RUSTFLAGS"
 
-# 2. Cloner si le dossier n'existe pas
+# 3. Cloner si le dossier n'existe pas
 if [ ! -d "tools/fdedup" ]; then
     echo "Cloning repository..."
     git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git tools/fdedup
 fi
 
-# 3. Compilation
-echo "Compiling with Cargo (using system linker)..."
+# 4. NETTOYER l'ancienne compilation (important après échec)
+echo "Cleaning previous build artifacts..."
 cd tools/fdedup
+cargo clean
 
-# On lance cargo en s'assurant qu'il utilise le bon linker
-# L'astuce est de définir RUSTFLAGS pour dire à rustc d'utiliser le linker système explicitement si nécessaire,
-# mais souvent, exporter CC/CXX suffit car cargo les détecte.
+# 5. Compilation avec le bon linker
+echo "Compiling with Cargo..."
 cargo build --release
 
-# Vérification
+# 6. Vérification
 if [ -f "target/release/fdedup" ]; then
     echo "✅ FDedup built successfully at tools/fdedup/target/release/fdedup"
-    # Test rapide
     ./target/release/fdedup --version
 else
-    echo "❌ Erreur : Le binaire n'a pas été généré."
+    echo "❌ Error: Binary not generated"
     exit 1
 fi
