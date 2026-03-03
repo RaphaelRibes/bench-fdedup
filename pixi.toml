@@ -10,128 +10,35 @@ version = "0.1.0"
 # ============================================================================
 
 [tasks]
-# Installation manuelle d'ART (fallback si le package conda échoue)
-install-art-manual = """
-mkdir -p tools/ART && \
-cd tools/ART && \
-wget -q http://www.niehs.nih.gov/research/resources/assets/docs/art_illumina2.5.8_linux.tar.gz && \
-tar -xzf art_illumina2.5.8_linux.tar.gz && \
-chmod +x art_illumina && \
-echo "ART installed at tools/ART/art_illumina"
-"""
-
-# Installation et setup
+# Installation des dépendances
 install = "pixi install"
+
+# Le setup appelle maintenant les scripts externes
 setup = { depends-on = ["install", "build-fdedup", "download-reference"] }
 
-# Build FDedup depuis GitLab
-build-fdedup = """
-echo "=== Building FDedup ===" && \
-if [ ! -d "tools/fdedup" ]; then \
-    git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git tools/fdedup; \
-fi && \
-cd tools/fdedup && \
-cargo build --release && \
-echo "FDedup built successfully"
-"""
+# Appel du script externe pour FDedup
+build-fdedup = "bash scripts/build_fdedup.sh"
 
-# Téléchargement du génome de référence
-download-reference = """
-echo "=== Downloading Reference Genome ===" && \
-mkdir -p resources && \
-if [ ! -f "resources/hg38.fa" ]; then \
-    wget -q -O resources/hg38.fa.gz "ftp://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/GRCh38.primary_assembly.genome.fa.gz" && \
-    pigz -d resources/hg38.fa.gz && \
-    echo "Reference genome downloaded"; \
-else \
-    echo "Reference genome already exists"; \
-fi
-"""
+# Appel du script externe pour le génome
+download-reference = "bash scripts/download_reference.sh"
 
-# Run complet sur Slurm
-run = """
-echo "=== Running Full Benchmark on Slurm ===" && \
-snakemake --profile profiles/slurm --cores 100 --latency-wait 60 --rerun-incomplete --keep-going --notemp --use-conda --jobs 50
-"""
+# Installation manuelle d'ART (si besoin)
+install-art-manual = "bash scripts/install_art_manual.sh"
 
-# Run local pour test
-run-local = """
-echo "=== Running Local Test Benchmark ===" && \
-snakemake --cores 4 --config sizes_gb="[5,10,15]" --rerun-incomplete --keep-going --use-conda --local-cores 2
-"""
-
-# Dry-run
-dry-run = """
-echo "=== Snakemake Dry-Run ===" && \
-snakemake --dry-run --cores 1 --config sizes_gb="[5,10]" --notemp --use-conda | tee results/logs/dryrun_$(date +%Y%m%d_%H%M%S).log
-"""
-
-# Unlock
-unlock = """
-echo "=== Unlocking Snakemake ===" && \
-(snakemake --unlock --profile profiles/slurm || snakemake --unlock --cores 1) || echo "Warning: Unlock failed"
-"""
-
-# Clean locks
-clean-locks = """
-echo "=== Cleaning Locks ===" && \
-rm -rf .snakemake/locks/* .snakemake/incomplete/* && \
-echo "Locks cleaned"
-"""
-
-# Aggregate
-aggregate = """
-echo "=== Aggregating Results ===" && \
-snakemake results/metrics/consolidated_benchmark.csv --cores 1 --rerun-incomplete --use-conda
-"""
-
-# Plot
-plot = """
-echo "=== Generating Plots ===" && \
-snakemake results/plots/ --cores 4 --rerun-incomplete --use-conda
-"""
-
-# Clean results
-clean-results = """
-echo "=== Cleaning Results ===" && \
-rm -rf results/simulated_data/*.fastq results/simulated_data/*.fastq.gz results/simulated_data/*_fdedup.* results/simulated_data/*_fastp.* results/simulated_data/*_fastuniq.* results/simulated_data/*_clumpify.* && \
-echo "Results cleaned, logs preserved"
-"""
-
-# Clean all
-clean-all = """
-echo "=== Full Cleanup ===" && \
-rm -rf results/ .snakemake/ tools/fdedup/target/ && \
-echo "Full cleanup complete"
-"""
-
-# Status
-status = """
-echo "=== Snakemake Status ===" && \
-snakemake --list 2>&1 | head -50
-"""
-
-# DAG
-dag = """
-echo "=== Generating DAG ===" && \
-mkdir -p results/plots && \
-snakemake --dag --config sizes_gb="[5,10]" | dot -Tpng > results/plots/workflow_dag.png && \
-echo "DAG saved"
-"""
-
-# Slurm status
-slurm-status = """
-echo "=== Slurm Jobs ===" && \
-squeue -u $USER | grep -E "bench_fdedup|snakemake" || echo "No running jobs"
-"""
-
-# Slurm cancel
-slurm-cancel = """
-echo "=== Cancelling Jobs ===" && \
-scancel -u $USER -n "bench_fdedup" && \
-scancel -u $USER -n "snakemake" && \
-echo "Jobs cancelled"
-"""
+# --- Les autres tâches restent simples ---
+run = "snakemake --profile profiles/slurm --cores 100 --latency-wait 60 --rerun-incomplete --keep-going --notemp --use-conda --jobs 50"
+run-local = "snakemake --cores 4 --config sizes_gb='[5,10,15]' --rerun-incomplete --keep-going --use-conda --local-cores 2"
+dry-run = "snakemake --dry-run --cores 1 --config sizes_gb='[5,10]' --notemp --use-conda"
+unlock = "snakemake --unlock --profile profiles/slurm || snakemake --unlock --cores 1"
+clean-locks = "rm -rf .snakemake/locks/* .snakemake/incomplete/*"
+aggregate = "snakemake results/metrics/consolidated_benchmark.csv --cores 1 --rerun-incomplete --use-conda"
+plot = "snakemake results/plots/ --cores 4 --rerun-incomplete --use-conda"
+clean-results = "rm -rf results/simulated_data/*.fastq results/simulated_data/*.fastq.gz results/simulated_data/*_fdedup.* results/simulated_data/*_fastp.* results/simulated_data/*_fastuniq.* results/simulated_data/*_clumpify.*"
+clean-all = "rm -rf results/ .snakemake/ tools/fdedup/target/"
+status = "snakemake --list 2>&1 | head -50"
+dag = "mkdir -p results/plots && snakemake --dag --config sizes_gb='[5,10]' | dot -Tpng > results/plots/workflow_dag.png"
+slurm-status = "squeue -u $USER | grep -E 'bench_fdedup|snakemake' || echo 'No running jobs'"
+slurm-cancel = "scancel -u $USER -n 'bench_fdedup' && scancel -u $USER -n 'snakemake'"
 
 # ============================================================================
 # DEPENDENCIES - CORRIGÉES
