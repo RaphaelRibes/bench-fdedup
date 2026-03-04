@@ -1,16 +1,17 @@
 # profiles/slurm/config.yaml
 executor: slurm
+jobs: 50
+latency-wait: 60
+
+slurm-logdir: "slurm_logs"
+slurm-keep-successful-logs: True
+#slurm-efficiency-report: True
 
 default-resources:
-  - mem_mb=51200
-  - threads=4
-
-slurm-account: "your_account"
-slurm-partition: "your_partition"
-slurm-time: "48:00:00"
-slurm-job-name: "bench_fdedup"
-
-slurm-extra-args: "--mail-type=END,FAIL --mail-user=your.email@univ.fr"
+  slurm_partition: "cpu-dedicated"
+  slurm_account: "dedicated-cpu@cirad"
+  runtime: 60
+  mem_mb: 2000
 
 # Gestion des ressources par règle
 set-resources:

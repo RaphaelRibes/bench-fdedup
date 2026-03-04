@@ -10,11 +10,13 @@ version = "0.1.0"
 # ============================================================================
 
 [tasks]
-# Installation des dépendances
+# Initialisation des dossiers
+init-dirs = "mkdir -p results/logs results/metrics results/plots results/simulated_data"
+
 install = "pixi install"
 
 # Le setup appelle maintenant les scripts externes
-setup = { depends-on = ["install", "build-fdedup", "download-reference"] }
+setup = { depends-on = ["install", "build-fdedup", "download-reference", "init-dirs"] }
 
 # Appel du script externe pour FDedup
 build-fdedup = "bash scripts/build_fdedup.sh"
@@ -26,17 +28,52 @@ download-reference = "bash scripts/download_reference.sh"
 install-art-manual = "bash scripts/install_art_manual.sh"
 
 # --- Les autres tâches restent simples ---
-run = "snakemake --profile profiles/slurm --cores 100 --latency-wait 60 --rerun-incomplete --keep-going --notemp --use-conda --jobs 50"
-run-local = "snakemake --cores 4 --config sizes_gb='[5,10,15]' --rerun-incomplete --keep-going --use-conda --local-cores 2"
-dry-run = "snakemake --dry-run --cores 1 --config sizes_gb='[5,10]' --notemp --use-conda"
-unlock = "snakemake --unlock --profile profiles/slurm || snakemake --unlock --cores 1"
+dry-run = """
+echo "=== Snakemake Dry-Run ===" && \
+snakemake \
+    --profile $(pwd)/profiles/slurm \
+    --dry-run \
+    --cores 1 \
+    --config reads_millions='[5,10]' \
+    --notemp \
+    | tee results/logs/dryrun_$(date +%Y%m%d_%H%M%S).log
+"""
+
+run = """
+echo "=== Running Full Benchmark on Slurm ===" && \
+snakemake \
+    --profile $(pwd)/profiles/slurm \
+    --cores 100 \
+    --latency-wait 60 \
+    --rerun-incomplete \
+    --keep-going \
+    --notemp \
+    --jobs 50
+"""
+
+run-local = """
+echo "=== Running Local Test Benchmark ===" && \
+snakemake \
+    --profile $(pwd)/profiles/slurm \
+    --cores 4 \
+    --config reads_millions='[5,10,15]' \
+    --rerun-incomplete \
+    --keep-going \
+    --local-cores 2
+"""
+
+unlock = """
+echo "=== Unlocking Snakemake ===" && \
+(snakemake --unlock --profile $(pwd)/profiles/slurm || snakemake --unlock --cores 1) || echo "Warning: Unlock failed"
+"""
+
 clean-locks = "rm -rf .snakemake/locks/* .snakemake/incomplete/*"
 aggregate = "snakemake results/metrics/consolidated_benchmark.csv --cores 1 --rerun-incomplete --use-conda"
 plot = "snakemake results/plots/ --cores 4 --rerun-incomplete --use-conda"
 clean-results = "rm -rf results/simulated_data/*.fastq results/simulated_data/*.fastq.gz results/simulated_data/*_fdedup.* results/simulated_data/*_fastp.* results/simulated_data/*_fastuniq.* results/simulated_data/*_clumpify.*"
 clean-all = "rm -rf results/ .snakemake/ tools/fdedup/target/"
 status = "snakemake --list 2>&1 | head -50"
-dag = "mkdir -p results/plots && snakemake --dag --config sizes_gb='[5,10]' | dot -Tpng > results/plots/workflow_dag.png"
+dag = "mkdir -p results/plots && snakemake --dag --config reads_millions='[5,10]' | dot -Tpng > results/plots/workflow_dag.png"
 slurm-status = "squeue -u $USER | grep -E 'bench_fdedup|snakemake' || echo 'No running jobs'"
 slurm-cancel = "scancel -u $USER -n 'bench_fdedup' && scancel -u $USER -n 'snakemake'"
 
@@ -64,10 +101,11 @@ python = "3.12.*"                # Version stable pour snakemake
 gcc_linux-64 = ">=15.2.0,<15.3"  # Remplace gcc
 gxx_linux-64 = ">=15.2.0,<15.3"  # Souvent nécessaire en tandem avec gcc
 sysroot_linux-64 = ">=2.28"      # Assure la compatibilité glibc
+plac = ">=1.4.5,<2"
 
 [pypi-dependencies]
 snakemake = "==8.27.1"
-snakemake-executor-plugin-slurm = "*"  # CORRECT: pas de préfixe "slurm-"
+snakemake-executor-plugin-slurm = "*"
 
 # Data processing
 polars = ">=0.20, <2"
@@ -91,7 +129,6 @@ pytest = ">=7.0, <8"
 black = ">=23.0, <24"
 flake8 = ">=6.0, <7"
 
-# CORRECTION: Ajouter le feature slurm à un environnement
 [environments]
 default = ["slurm"]
 dev = ["slurm", "dev"]

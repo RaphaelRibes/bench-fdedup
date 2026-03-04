@@ -4,8 +4,14 @@ set -e
 
 source "$(dirname "$0")/lib_metrics.sh"
 
-INPUT=$1
-OUTPUT=$2
+IFS=',' read -r -a INPUTS <<< "$1"
+IFS=',' read -r -a OUTPUTS <<< "$2"
+
+INPUT1="${INPUTS[0]}"
+INPUT2="${INPUTS[1]:-}"
+OUTPUT1="${OUTPUTS[0]}"
+OUTPUT2="${OUTPUTS[1]:-}"
+
 METRIC_FILE=$3
 LOG_FILE=$4
 SIZE_GB=$5
@@ -22,10 +28,16 @@ fi
 STATUS="SUCCESS"
 
 # Exécution avec mesure de temps
+
+CMD_ARGS="-1 $INPUT1 -o $OUTPUT1"
+if [ -n "$INPUT2" ]; then
+    CMD_ARGS="$CMD_ARGS -2 $INPUT2 -p $OUTPUT2"
+fi
+
 /usr/bin/time -v -o "${LOG_FILE}.time" \
     "$FDEDUP_BIN" \
     -f \
     -H 64 \
-    "$INPUT" "$OUTPUT" 2>> "$LOG_FILE" || STATUS="FAILED"
+    $CMD_ARGS 2>> "$LOG_FILE" || STATUS="FAILED"
 
 write_metrics "${LOG_FILE}.time" "$METRIC_FILE" "fdedup" "$SIZE_GB" "$SCENARIO" "$STATUS"

@@ -4,8 +4,14 @@ set -e
 
 source "$(dirname "$0")/lib_metrics.sh"
 
-INPUT=$1
-OUTPUT=$2
+IFS=',' read -r -a INPUTS <<< "$1"
+IFS=',' read -r -a OUTPUTS <<< "$2"
+
+INPUT1="${INPUTS[0]}"
+INPUT2="${INPUTS[1]:-}"
+OUTPUT1="${OUTPUTS[0]}"
+OUTPUT2="${OUTPUTS[1]:-}"
+
 METRIC_FILE=$3
 LOG_FILE=$4
 SIZE_GB=$5
@@ -15,10 +21,15 @@ STATUS="SUCCESS"
 TMP_LIST=$(mktemp)
 TMP_OUT=$(mktemp)
 
-# Fastuniq nécessite une liste de fichiers d'input (-i)
-# On met le fichier 2 fois pour simuler une paire (R1=R2) si SE
-echo "$INPUT" > $TMP_LIST
-echo "$INPUT" >> $TMP_LIST
+if [ -z "$INPUT2" ]; then
+    # Fastuniq nécessite une liste de fichiers d'input (-i)
+    # On met le fichier 2 fois pour simuler une paire (R1=R2) si SE
+    echo "$INPUT1" > $TMP_LIST
+    echo "$INPUT1" >> $TMP_LIST
+else
+    echo "$INPUT1" > $TMP_LIST
+    echo "$INPUT2" >> $TMP_LIST
+fi
 
 # Construction commande de base
 # -t q : output FASTQ
@@ -26,29 +37,24 @@ echo "$INPUT" >> $TMP_LIST
 BASE_CMD="fastuniq -i $TMP_LIST -t q -c 0 -o $TMP_OUT.1 -p $TMP_OUT.2"
 
 # Gestion Compression Input (Fastuniq ne lit pas gz)
-if [[ "$INPUT" == *.gz ]]; then
-    # On ne peut pas passer le gz directement à fastuniq via -i list facilement sans décompression préalable
-    # Pour éviter d'écrire un fichier intermédiaire décompressé (gain de temps IO mais perte espace),
-    # on utilise process substitution si possible, mais fastuniq -i attend un fichier liste de fichiers réels.
-    # Solution robuste : Décompression temporaire ou pipe nommé.
-    # Pour simplifier le benchmark et ne pas fausser avec I/O disque, on accepte que le temps inclue la décompression.
+if [[ "$INPUT1" == *.gz ]]; then
     # On va décompresser dans un fichier temporeire nommé que fastuniq lira.
-    TMP_DECOMP=$(mktemp --suffix=.fastq)
-    zcat "$INPUT" > "$TMP_DECOMP"
-
-    # Mise à jour liste
-    echo "$TMP_DECOMP" > $TMP_LIST
-    echo "$TMP_DECOMP" >> $TMP_LIST
+    TMP_DECOMP1=$(mktemp --suffix=.fastq)
+    zcat "$INPUT1" > "$TMP_DECOMP1"
+    
+    if [ -n "$INPUT2" ]; then
+        TMP_DECOMP2=$(mktemp --suffix=.fastq)
+        zcat "$INPUT2" > "$TMP_DECOMP2"
+        echo "$TMP_DECOMP1" > $TMP_LIST
+        echo "$TMP_DECOMP2" >> $TMP_LIST
+    else
+        echo "$TMP_DECOMP1" > $TMP_LIST
+        echo "$TMP_DECOMP1" >> $TMP_LIST
+    fi
 fi
 
 # Gestion Compression Output (Fastuniq écrit brut)
-if [[ "$OUTPUT" == *.gz ]]; then
-    # Fastuniq écrit 2 fichiers pour PE. On va les concaténer ou prendre le premier pour SE benchmark
-    # Pour ce benchmark, on considère la sortie R1 comme résultat principal
-    EXEC_CMD="$BASE_CMD"
-else
-    EXEC_CMD="$BASE_CMD"
-fi
+EXEC_CMD="$BASE_CMD"
 
 # Exécution
 /usr/bin/time -v -o "${LOG_FILE}.time" \
@@ -56,16 +62,24 @@ fi
 
 # Post-traitement Output
 if [ "$STATUS" == "SUCCESS" ]; then
-    if [[ "$OUTPUT" == *.gz ]]; then
-        # Fastuniq sort 2 fichiers (.1 et .2). On prend le premier pour simplifier le benchmark SE
-        pigz -c "$TMP_OUT.1" > "$OUTPUT"
+    if [[ "$OUTPUT1" == *.gz ]]; then
+        pigz -c "$TMP_OUT.1" > "$OUTPUT1"
+        if [ -n "$OUTPUT2" ]; then
+            pigz -c "$TMP_OUT.2" > "$OUTPUT2"
+        fi
     else
-        cp "$TMP_OUT.1" "$OUTPUT"
+        cp "$TMP_OUT.1" "$OUTPUT1"
+        if [ -n "$OUTPUT2" ]; then
+            cp "$TMP_OUT.2" "$OUTPUT2"
+        fi
     fi
 fi
 
 # Nettoyage
 rm -f $TMP_LIST $TMP_OUT.1 $TMP_OUT.2
-if [[ "$INPUT" == *.gz ]]; then rm -f "$TMP_DECOMP"; fi
+if [[ "$INPUT1" == *.gz ]]; then 
+    rm -f "$TMP_DECOMP1"
+    if [ -n "$INPUT2" ]; then rm -f "$TMP_DECOMP2"; fi
+fi
 
 write_metrics "${LOG_FILE}.time" "$METRIC_FILE" "fastuniq" "$SIZE_GB" "$SCENARIO" "$STATUS"

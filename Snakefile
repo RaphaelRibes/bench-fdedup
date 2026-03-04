@@ -5,6 +5,8 @@ import sys
 configfile: "config.yaml"
 
 
+READ_TYPE = config.get("benchmark", {}).get("read_type", "SE")
+
 # ============================================================================
 # HELPERS
 # ============================================================================
@@ -46,19 +48,25 @@ def should_run_scenario(tool, scenario_id):
 
 
 def get_input_file(wildcards):
-    """Détermine le fichier d'entrée selon le scénario"""
-    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario),None)
+    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario), None)
     if not scenario:
         raise ValueError(f"Scenario {wildcards.scenario} not found")
-    return f"results/simulated_data/{wildcards.size_gb}GB{scenario['in_ext']}"
+    base = f"results/simulated_data/{wildcards.reads_millions}M"
+    ext = scenario['in_ext']
+    if READ_TYPE == "PE":
+        return [f"{base}_1{ext}", f"{base}_2{ext}"]
+    return f"{base}{ext}"
 
 
 def get_output_path(wildcards):
-    """Détermine le chemin de sortie selon le scénario"""
-    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario),None)
+    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario), None)
     if not scenario:
         raise ValueError(f"Scenario {wildcards.scenario} not found")
-    return f"results/simulated_data/{wildcards.size_gb}GB{wildcards.tool}{scenario['out_ext']}"
+    base = f"results/simulated_data/{wildcards.reads_millions}M_{wildcards.tool}_{wildcards.scenario}"
+    ext = scenario['out_ext']
+    if READ_TYPE == "PE":
+        return [f"{base}_1{ext}", f"{base}_2{ext}"]
+    return f"{base}{ext}"
 
 
 # ============================================================================
@@ -71,7 +79,7 @@ rule all:
         "results/metrics/consolidated_benchmark.csv",
         # Graphiques pour chaque scénario
         expand("results/plots/comparison_{scenario}.png",
-            scenario=[s["id"] for s in config["scenarios"]]),
+               scenario=[s["id"] for s in config["scenarios"]]),
         # Résumé texte
         "results/summary.txt"
 
@@ -84,8 +92,6 @@ rule build_fdedup:
     output:
         exe="tools/fdedup/target/release/fdedup",
         stamp="tools/fdedup/.build_complete"
-    conda:
-        "pixi.toml"
     shell:
         """
         if [ ! -d "tools/fdedup" ]; then
@@ -99,8 +105,6 @@ rule download_reference:
     """Télécharge le génome de référence HG38"""
     output:
         "resources/hg38.fa"
-    conda:
-        "pixi.toml"
     shell:
         """
         mkdir -p resources
@@ -115,171 +119,197 @@ rule download_reference:
 # DATA SIMULATION
 # ----------------------------------------------------------------------------
 
-rule simulate_data:
-    """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina"""
-    input:
-        ref=config["resources"]["reference"]
-    output:
-        fq="results/simulated_data/{size_gb}GB.fastq",
-        gz="results/simulated_data/{size_gb}GB.fastq.gz"
-    params:
-        size_gb="{size_gb}",
-        read_len=config["benchmark"]["read_length"],
-        seed=config["benchmark"]["seed"],
-        # Chemin relatif vers le profil de qualité
-        qprof="tools/ART/QualProfileHS25.txt"
-    conda:
-        "pixi.toml"
-    resources:
-        mem_mb=8000,
-        time_min=60
-    shell:
-        """
-        mkdir -p results/simulated_data
-        mkdir -p tools/ART
+if READ_TYPE == "PE":
+    rule simulate_data:
+        """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode PE"""
+        input:
+            ref=config["resources"]["reference"]
+        output:
+            fq=["results/simulated_data/{reads_millions}M_1.fastq", "results/simulated_data/{reads_millions}M_2.fastq"],
+            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz", "results/simulated_data/{reads_millions}M_2.fastq.gz"]
+        params:
+            reads_millions="{reads_millions}",
+            read_len=config["benchmark"]["read_length"],
+            seed=config["benchmark"]["seed"],
+            qprof="tools/ART/QualProfileHS25.txt"
+        resources:
+            mem_mb=8000,
+            time_min=60
+        log:
+            "results/logs/simulate_{reads_millions}M.log"
+        shell:
+            r"""
+            set -e
+            mkdir -p results/simulated_data
+            mkdir -p tools/ART
 
-        # Télécharger le profil de qualité s'il n'existe pas
-        if [ ! -f "{params.qprof}" ]; then
-            wget -q -O "{params.qprof}" \
-                "https://raw.githubusercontent.com/nh13/ART/master/QualProfileHS25.txt"
-        fi
+            if [ ! -f "{params.qprof}" ]; then
+                wget -q -O "{params.qprof}" "https://raw.githubusercontent.com/nh13/ART/master/QualProfileHS25.txt"
+            fi
 
-        # Calcul du nombre de reads nécessaire pour atteindre la taille cible
-        bytes_per_read=354
-        target_bytes=$(echo "{params.size_gb} * 1073741824" | bc)
-        num_reads=$(echo "$target_bytes / $bytes_per_read" | bc)
+            num_reads=$(echo "{params.reads_millions} * 1000000 / 2" | bc)
+            
+            art_illumina \
+                -ss HS25 \
+                -i {input.ref} \
+                -p \
+                -l {params.read_len} \
+                -N $num_reads \
+                -m 500 \
+                -s 10 \
+                -rs {params.seed} \
+                -o results/simulated_data/tmp_{params.reads_millions}M \
+                --qprof {params.qprof}
 
-        # ART-Illumina simulation
-        art_illumina \
-            -ss HS25 \
-            -i {input.ref} \
-            -p \
-            -l {params.read_len} \
-            -f {params.size_gb} \
-            -m 500 \
-            -s 10 \
-            -rs {params.seed} \
-            -o results/simulated_data/tmp_{params.size_gb}GB \
-            --qprof {params.qprof} \
-            2>/dev/null || true
+            mv results/simulated_data/tmp_{params.reads_millions}M_1.fq {output.fq[0]}
+            mv results/simulated_data/tmp_{params.reads_millions}M_2.fq {output.fq[1]}
 
-        # ART génère _1.fq et _2.fq, on concatène pour SE benchmark
-        if [ -f "results/simulated_data/tmp_{params.size_gb}GB_1.fq" ]; then
-            cat results/simulated_data/tmp_{params.size_gb}GB_1.fq \
-                results/simulated_data/tmp_{params.size_gb}GB_2.fq \
-                > {output.fq}
-        else
-            cat results/simulated_data/tmp_{params.size_gb}GB.fq > {output.fq}
-        fi
+            pigz -p 2 -c {output.fq[0]} > {output.gz[0]}
+            pigz -p 2 -c {output.fq[1]} > {output.gz[1]}
+            
+            rm -f results/simulated_data/tmp_{params.reads_millions}M*
+            """
+else:
+    rule simulate_data:
+        """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode SE"""
+        input:
+            ref=config["resources"]["reference"]
+        output:
+            fq="results/simulated_data/{reads_millions}M.fastq",
+            gz="results/simulated_data/{reads_millions}M.fastq.gz"
+        params:
+            reads_millions="{reads_millions}",
+            read_len=config["benchmark"]["read_length"],
+            seed=config["benchmark"]["seed"],
+            qprof="tools/ART/QualProfileHS25.txt"
+        resources:
+            mem_mb=8000,
+            time_min=60
+        log:
+            "results/logs/simulate_{reads_millions}M.log"
+        shell:
+            r"""
+            set -e
 
-        # Compression
-        pigz -p 4 -c {output.fq} > {output.gz}
+            mkdir -p results/simulated_data
+            mkdir -p tools/ART
 
-        # Nettoyage fichiers temporaires ART
-        rm -f results/simulated_data/tmp_{params.size_gb}GB*
+            if [ ! -f "{params.qprof}" ]; then
+                wget -q -O "{params.qprof}" "https://raw.githubusercontent.com/nh13/ART/master/QualProfileHS25.txt"
+            fi
 
-        echo "Simulation complete: {params.size_gb}GB"
-        """
+            num_reads=$(echo "{params.reads_millions} * 1000000" | bc)
+
+            art_illumina \
+                -ss HS25 \
+                -i {input.ref} \
+                -p \
+                -l {params.read_len} \
+                -N $num_reads \
+                -m 500 \
+                -s 10 \
+                -rs {params.seed} \
+                -o results/simulated_data/tmp_{params.reads_millions}M \
+                --qprof {params.qprof}
+
+            if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then
+                cat results/simulated_data/tmp_{params.reads_millions}M_1.fq \
+                    results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq}
+            elif [ -f "results/simulated_data/tmp_{params.reads_millions}M.fq" ]; then
+                cat results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq}
+            fi
+
+            pigz -p 4 -c {output.fq} > {output.gz}
+            rm -f results/simulated_data/tmp_{params.reads_millions}M*
+            """
 # ----------------------------------------------------------------------------
 # BENCHMARKING
 # ----------------------------------------------------------------------------
-
+# Règle benchmark_tool
 rule benchmark_tool:
-    """Exécute le benchmark pour un outil, une taille et un scénario donnés"""
     input:
-        inp=lambda wildcards: get_input_file(wildcards),
-        wrapper=get_tool_exe
+        inp=get_input_file,
+        wrapper=lambda wildcards: get_tool_exe(wildcards.tool)
     output:
-        log="results/logs/{tool}/{size_gb}GB_{scenario}.log",
-        time_log="results/logs/{tool}/{size_gb}GB_{scenario}.time",
-        metrics="results/metrics/{tool}/{size_gb}GB_{scenario}.csv",
-        out_fastq=temp("results/simulated_data/{size_gb}GB_{tool}.fastq")
+        log="results/logs/{tool}/{reads_millions}M_{scenario}.log",
+        time_log="results/logs/{tool}/{reads_millions}M_{scenario}.time",
+        metrics="results/metrics/{tool}/{reads_millions}M_{scenario}.csv"
     params:
         tool="{tool}",
-        size_gb="{size_gb}",
-        scenario="{scenario}",
-        out_path=lambda wildcards: f"results/simulated_data/{wildcards.size_gb}GB_{wildcards.tool}{wildcards.scenario.split('_')[2]}.fastq" if '_cout' in wildcards.scenario else f"results/simulated_data/{wildcards.size_gb}GB_{wildcards.tool}.fastq"
+        reads_millions="{reads_millions}",
+        scenario="{scenario}"
     resources:
         mem_mb=config["resources"]["max_ram_mb"],
         time_min=180
-    conda:
-        "pixi.toml"
     run:
         import subprocess
         import os
-        import re
 
         # Vérifier si le scénario est supporté
-        if not should_run_scenario(wildcards.tool,wildcards.scenario):
-            # Écrire un CSV avec N/A
-            with open(output.metrics,'w') as f:
-                f.write("tool,size_gb,scenario,ram_gb,status,time_sec\n")
-                f.write(f"{wildcards.tool},{wildcards.size_gb},{wildcards.scenario},NaN,NOT_SUPPORTED,0\n")
-            # Créer des fichiers logs vides pour éviter les erreurs Snakemake
-            with open(output.log,'w') as f:
+        if not should_run_scenario(wildcards.tool, wildcards.scenario):
+            with open(output.metrics, 'w') as f:
+                f.write("tool,reads_millions,scenario,ram_gb,status,time_sec\n")
+                f.write(f"{wildcards.tool},{wildcards.reads_millions},{wildcards.scenario},NaN,NOT_SUPPORTED,0\n")
+            with open(output.log, 'w') as f:
                 f.write(f"Scenario {wildcards.scenario} not supported by {wildcards.tool}\n")
-            with open(output.time_log,'w') as f:
+            with open(output.time_log, 'w') as f:
                 f.write("")
             return
 
-        # Déterminer l'extension de sortie selon le scénario
-        scenario_config = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario),None)
-        out_ext = scenario_config["out_ext"] if scenario_config else ".fastq"
-        out_path = f"results/simulated_data/{wildcards.size_gb}GB_{wildcards.tool}{out_ext}"
+        out_paths = get_output_path(wildcards)
+        out_paths_str = ",".join(out_paths) if isinstance(out_paths, list) else out_paths
+        inp_paths_str = ",".join(input.inp) if isinstance(input.inp, list) else input.inp
 
-        # Commande du wrapper
         cmd = [
             input.wrapper,
-            input.inp,
-            out_path,
+            inp_paths_str,
+            out_paths_str,
             output.metrics,
             output.log,
-            wildcards.size_gb,
+            wildcards.reads_millions,
             wildcards.scenario
         ]
 
-        # Exécution
         try:
             result = subprocess.run(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=10800  # 3 heures max
+                timeout=10800
             )
-
-            # Écrire logs
-            with open(output.log,'a') as f:
+            with open(output.log, 'a') as f:
                 f.write(result.stdout)
                 f.write(result.stderr)
-
         except subprocess.TimeoutExpired:
-            with open(output.log,'a') as f:
+            with open(output.log, 'a') as f:
                 f.write("\nTIMEOUT: Execution exceeded 3 hours\n")
-            # Écrire métrique timeout
-            with open(output.metrics,'w') as f:
-                f.write("tool,size_gb,scenario,ram_gb,status,time_sec\n")
-                f.write(f"{wildcards.tool},{wildcards.size_gb},{wildcards.scenario},NaN,TIMEOUT,0\n")
+            with open(output.metrics, 'w') as f:
+                f.write("tool,reads_millions,scenario,ram_gb,status,time_sec\n")
+                f.write(f"{wildcards.tool},{wildcards.reads_millions},{wildcards.scenario},NaN,TIMEOUT,0\n")
         except Exception as e:
-            with open(output.log,'a') as f:
+            with open(output.log, 'a') as f:
                 f.write(f"\nERROR: {str(e)}\n")
-
+        finally:
+            # We don't use temp() on out_fastq in output list because we clean explicitly here to support variable counts (PE vs SE)
+            if isinstance(out_paths, list):
+                for p in out_paths:
+                    if p.endswith('.fastq') and os.path.exists(p): os.remove(p)
+            else:
+                if isinstance(out_paths, str) and out_paths.endswith('.fastq') and os.path.exists(out_paths): os.remove(out_paths)
 # ----------------------------------------------------------------------------
 # AGGREGATION
 # ----------------------------------------------------------------------------
 
 rule aggregate_results:
-    """Consolide toutes les métriques en un seul fichier CSV"""
     input:
         expand(
-            "results/metrics/{tool}/{size_gb}GB_{scenario}.csv",
+            "results/metrics/{tool}/{reads_millions}M_{scenario}.csv",
             tool=[t["name"] for t in config["tools"]],
-            size_gb=config["sizes_gb"],
+            reads_millions=config["reads_millions"],  # ← CORRECTION
             scenario=[s["id"] for s in config["scenarios"]]
         )
     output:
         "results/metrics/consolidated_benchmark.csv"
-    conda:
-        "pixi.toml"
     script:
         "scripts/aggregate_results.py"
 
@@ -295,8 +325,6 @@ rule plot_comparison:
         "results/plots/comparison_{scenario}.png"
     params:
         scenario="{scenario}"
-    conda:
-        "pixi.toml"
     script:
         "scripts/plot_results.py"
 

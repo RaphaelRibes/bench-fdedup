@@ -1,33 +1,36 @@
 # FDedup
 
- /$$$$$$$$ /$$$$$$$                  /$$
-| $$_____/| $$__  $$                | $$
-| $$      | $$  \ $$  /$$$$$$   /$$$$$$$ /$$   /$$  /$$$$$$
-| $$$$$   | $$  | $$ /$$__  $$ /$$__  $$| $$  | $$ /$$__  $$
-| $$__/   | $$  | $$| $$$$$$$$| $$  | $$| $$  | $$| $$  \ $$
-| $$      | $$  | $$| $$_____/| $$  | $$| $$  | $$| $$  | $$
-| $$      | $$$$$$$/|  $$$$$$$|  $$$$$$$|  $$$$$$/| $$$$$$$/
-|__/      |_______/  \_______/ \_______/ \______/ | $$____/
-                                                  | $$
-                                                  | $$
-                                                  |__/
 
-Un outil de déduplication PCR FASTX rapide et économe en mémoire
+ /$$$$$$$$ /$$$$$$$                  /$$
+| $$_____/| $$__  $$                | $$
+| $$      | $$  \ $$  /$$$$$$   /$$$$$$$ /$$   /$$  /$$$$$$
+| $$$$$   | $$  | $$ /$$__  $$ /$$__  $$| $$  | $$ /$$__  $$
+| $$__/   | $$  | $$| $$$$$$$$| $$  | $$| $$  | $$| $$  \ $$
+| $$      | $$  | $$| $$_____/| $$  | $$| $$  | $$| $$  | $$
+| $$      | $$$$$$$/|  $$$$$$$|  $$$$$$$|  $$$$$$/| $$$$$$$/
+|__/      |_______/  \_______/ \_______/ \______/ | $$____/
+                                                  | $$
+                                                  | $$
+                                                  |__/
 
-Usage: fdedup [OPTIONS] <ENTREE> [SORTIE]
 
-Arguments:
-  <ENTREE>  Chemin vers le fichier FASTX d'entrée
-  [SORTIE]  Chemin vers le fichier de sortie [default: sortie.fastq.gz]
+Un outil de déduplication PCR FASTX rapide et économe en mémoire (Mode Paired-End)
+
+Usage: fdedup [OPTIONS] --entree <ENTREE>
 
 Options:
-  -f, --forcer             Forcer l'écrasement du fichier de sortie s'il existe
-  -v, --verbeux            Activer les journaux verbeux
-  -s, --simulation         Calculer le taux de duplication sans créer de fichier de sortie
-  -l, --seuil <SEUIL>      Seuil pour la sélection automatique de la taille de hachage (ignoré si --hachage est défini) [default: 0.01]
-  -H, --hachage <HACHAGE>  Spécifier manuellement la taille de hachage (64 ou 128 bits) [possible values: 64, 128]
-  -h, --help               Print help
-  -V, --version            Print version
+  -1, --entree <ENTREE>        Chemin vers le fichier FASTX d'entrée (R1 ou Single-End)
+  -2, --entree-r2 <ENTREE_R2>  Chemin vers le fichier FASTX d'entrée R2 (Optionnel, active le mode Paired-End)
+  -o, --sortie <SORTIE>        Chemin vers le fichier de sortie (R1 ou Single-End) [default: sortie_R1.fastq.gz]
+  -p, --sortie-r2 <SORTIE_R2>  Chemin vers le fichier de sortie R2 (Requis si --entree-r2 est fourni)
+  -f, --forcer                 Forcer l'écrasement des fichiers de sortie si ils existent
+  -v, --verbeux                Activer les journaux verbeux
+  -s, --simulation             Calculer le taux de duplication sans créer de fichiers de sortie
+  -l, --seuil <SEUIL>          Seuil pour la sélection automatique de la taille de hachage (ignoré si --hachage est défini) [default: 0.01]
+  -H, --hachage <HACHAGE>      Spécifier manuellement la taille de hachage (64 ou 128 bits) [possible values: 64, 128]
+  -h, --help                   Print help
+  -V, --version                Print version
+
 > Cet outils n'est pas installé de base, tu peux le trouver ici: <https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git>
 
 ## In
