@@ -131,29 +131,29 @@ if READ_TYPE == "PE":
     rule simulate_data:
         """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode PE"""
         input:
-            ref=config["resources"]["reference"][cite: 10]
+            ref=config["resources"]["reference"]
         output:
             fq=["results/simulated_data/{reads_millions}M_1.fastq",
-                "results/simulated_data/{reads_millions}M_2.fastq"],[cite: 10]
-            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz","results/simulated_data/{reads_millions}M_2.fastq.gz"][cite: 10]
+                "results/simulated_data/{reads_millions}M_2.fastq"],
+            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz","results/simulated_data/{reads_millions}M_2.fastq.gz"]
         params:
-            reads_millions="{reads_millions}",[cite: 10]
-            read_len=config["benchmark"]["read_length"],[cite: 10]
-            seed=config["benchmark"]["seed"][cite: 10]
+            reads_millions="{reads_millions}",
+            read_len=config["benchmark"]["read_length"],
+            seed=config["benchmark"]["seed"]
         resources:
-            mem_mb=8000,[cite: 11]
-            time_min=60[cite: 11]
+            mem_mb=8000,
+            time_min=60
         log:
-            "results/logs/simulate_{reads_millions}M.log"[cite: 11]
+            "results/logs/simulate_{reads_millions}M.log"
         shell:
             r"""
-            set -e [cite: 11]
+            set -e 
 
-            mkdir -p results/simulated_data [cite: 12]
-            mkdir -p tools/ART [cite: 12]
+            mkdir -p results/simulated_data 
+            mkdir -p tools/ART 
 
-            num_pairs=$(echo "{params.reads_millions} * 1000000 / 2" | bc) [cite: 13]
-            cov=$(awk -v pairs="$num_pairs" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (pairs * 2 * len * 1.5) / 3200000000 }}') [cite: 13]
+            num_pairs=$(echo "{params.reads_millions} * 1000000 / 2" | bc) 
+            cov=$(awk -v pairs="$num_pairs" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (pairs * 2 * len * 1.5) / 3200000000 }}') 
 
             art_illumina \
                 -ss HS25 \
@@ -164,43 +164,43 @@ if READ_TYPE == "PE":
                 -m 500 \
                 -s 10 \
                 -rs {params.seed} \
-                -o results/simulated_data/tmp_{params.reads_millions}M [cite: 14, 15]
+                -o results/simulated_data/tmp_{params.reads_millions}M 
 
-            lines=$(echo "$num_pairs * 4" | bc) [cite: 15, 16]
-            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]} [cite: 16]
-            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq[1]} [cite: 16]
+            lines=$(echo "$num_pairs * 4" | bc) 
+            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]} 
+            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq[1]} 
 
-            pigz -p 2 -c {output.fq[0]} > {output.gz[0]} [cite: 16]
-            pigz -p 2 -c {output.fq[1]} > {output.gz[1]} [cite: 16]
+            pigz -p 2 -c {output.fq[0]} > {output.gz[0]} 
+            pigz -p 2 -c {output.fq[1]} > {output.gz[1]} 
 
-            rm -f results/simulated_data/tmp_{params.reads_millions}M* [cite: 16, 17]
+            rm -f results/simulated_data/tmp_{params.reads_millions}M* 
             """
 else:
     rule simulate_data:
         """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode SE"""
         input:
-            ref=config["resources"]["reference"][cite: 17]
+            ref=config["resources"]["reference"]
         output:
-            fq="results/simulated_data/{reads_millions}M.fastq",[cite: 17]
-            gz="results/simulated_data/{reads_millions}M.fastq.gz"[cite: 17]
+            fq="results/simulated_data/{reads_millions}M.fastq",
+            gz="results/simulated_data/{reads_millions}M.fastq.gz"
         params:
-            reads_millions="{reads_millions}",[cite: 18]
-            read_len=config["benchmark"]["read_length"],[cite: 18]
-            seed=config["benchmark"]["seed"][cite: 18]
+            reads_millions="{reads_millions}",
+            read_len=config["benchmark"]["read_length"],
+            seed=config["benchmark"]["seed"]
         resources:
-            mem_mb=8000,[cite: 18]
-            time_min=60[cite: 18]
+            mem_mb=8000,
+            time_min=60
         log:
-            "results/logs/simulate_{reads_millions}M.log"[cite: 18]
+            "results/logs/simulate_{reads_millions}M.log"
         shell:
             r"""
-            set -e [cite: 19]
+            set -e 
 
-            mkdir -p results/simulated_data [cite: 19]
-            mkdir -p tools/ART [cite: 19]
+            mkdir -p results/simulated_data 
+            mkdir -p tools/ART 
 
-            num_reads=$(echo "{params.reads_millions} * 1000000" | bc) [cite: 20]
-            cov=$(awk -v reads="$num_reads" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (reads * len * 1.5) / 3200000000 }}') [cite: 20]
+            num_reads=$(echo "{params.reads_millions} * 1000000" | bc) 
+            cov=$(awk -v reads="$num_reads" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (reads * len * 1.5) / 3200000000 }}') 
 
             art_illumina \
                 -ss HS25 \
@@ -210,17 +210,17 @@ else:
                 -rs {params.seed} \
                 -o results/simulated_data/tmp_{params.reads_millions}M 
 
-            lines=$(echo "$num_reads * 4" | bc) [cite: 22]
+            lines=$(echo "$num_reads * 4" | bc) 
 
-            if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then [cite: 23]
+            if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then 
                 cat results/simulated_data/tmp_{params.reads_millions}M_1.fq \
-                    results/simulated_data/tmp_{params.reads_millions}M_2.fq | head -n $lines > {output.fq} [cite: 23, 24]
-            elif [ -f "results/simulated_data/tmp_{params.reads_millions}M.fq" ]; then [cite: 24, 25]
-                head -n $lines results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq} [cite: 25]
-            fi [cite: 25]
+                    results/simulated_data/tmp_{params.reads_millions}M_2.fq | head -n $lines > {output.fq} 
+            elif [ -f "results/simulated_data/tmp_{params.reads_millions}M.fq" ]; then 
+                head -n $lines results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq} 
+            fi 
 
-            pigz -p 4 -c {output.fq} > {output.gz} [cite: 25]
-            rm -f results/simulated_data/tmp_{params.reads_millions}M* [cite: 25]
+            pigz -p 4 -c {output.fq} > {output.gz} 
+            rm -f results/simulated_data/tmp_{params.reads_millions}M* 
             """
 # ----------------------------------------------------------------------------
 # BENCHMARKING
