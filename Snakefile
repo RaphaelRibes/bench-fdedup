@@ -119,6 +119,10 @@ rule download_reference:
 # DATA SIMULATION
 # ----------------------------------------------------------------------------
 
+# ----------------------------------------------------------------------------
+# DATA SIMULATION
+# ----------------------------------------------------------------------------
+
 if READ_TYPE == "PE":
     rule simulate_data:
         """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode PE"""
@@ -126,7 +130,8 @@ if READ_TYPE == "PE":
             ref=config["resources"]["reference"]
         output:
             fq=["results/simulated_data/{reads_millions}M_1.fastq", "results/simulated_data/{reads_millions}M_2.fastq"],
-            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz", "results/simulated_data/{reads_millions}M_2.fastq.gz"]
+            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz",
+                "results/simulated_data/{reads_millions}M_2.fastq.gz"]
         params:
             reads_millions="{reads_millions}",
             read_len=config["benchmark"]["read_length"],
@@ -140,6 +145,7 @@ if READ_TYPE == "PE":
         shell:
             r"""
             set -e
+
             mkdir -p results/simulated_data
             mkdir -p tools/ART
 
@@ -149,7 +155,7 @@ if READ_TYPE == "PE":
 
             num_pairs=$(echo "{params.reads_millions} * 1000000 / 2" | bc)
             cov=$(awk -v pairs="$num_pairs" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (pairs * 2 * len * 1.5) / 3200000000 }}')
-            
+
             art_illumina \
                 -ss HS25 \
                 -i {input.ref} \
@@ -160,7 +166,8 @@ if READ_TYPE == "PE":
                 -s 10 \
                 -rs {params.seed} \
                 -o results/simulated_data/tmp_{params.reads_millions}M \
-                --qprof {params.qprof}
+                --qprof1 {params.qprof} \
+                --qprof2 {params.qprof}
 
             lines=$(echo "$num_pairs * 4" | bc)
             head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]}
@@ -168,7 +175,7 @@ if READ_TYPE == "PE":
 
             pigz -p 2 -c {output.fq[0]} > {output.gz[0]}
             pigz -p 2 -c {output.fq[1]} > {output.gz[1]}
-            
+
             rm -f results/simulated_data/tmp_{params.reads_millions}M*
             """
 else:
@@ -206,16 +213,14 @@ else:
             art_illumina \
                 -ss HS25 \
                 -i {input.ref} \
-                -p \
                 -l {params.read_len} \
                 -f $cov \
-                -m 500 \
-                -s 10 \
                 -rs {params.seed} \
                 -o results/simulated_data/tmp_{params.reads_millions}M \
-                --qprof {params.qprof}
+                --qprof1 {params.qprof}
 
             lines=$(echo "$num_reads * 4" | bc)
+
             if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then
                 cat results/simulated_data/tmp_{params.reads_millions}M_1.fq \
                     results/simulated_data/tmp_{params.reads_millions}M_2.fq | head -n $lines > {output.fq}
