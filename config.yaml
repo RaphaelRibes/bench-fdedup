@@ -52,7 +52,6 @@ resources:
   threads: 4
   reference: "resources/hg38.fa"
 
-# CORRECTION: Section benchmark ajoutée
 benchmark:
   read_type: "PE"
   read_length: 150

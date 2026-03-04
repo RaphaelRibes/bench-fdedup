@@ -147,22 +147,24 @@ if READ_TYPE == "PE":
                 wget -q -O "{params.qprof}" "https://raw.githubusercontent.com/nh13/ART/master/QualProfileHS25.txt"
             fi
 
-            num_reads=$(echo "{params.reads_millions} * 1000000 / 2" | bc)
+            num_pairs=$(echo "{params.reads_millions} * 1000000 / 2" | bc)
+            cov=$(awk -v pairs="$num_pairs" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (pairs * 2 * len * 1.5) / 3200000000 }}')
             
             art_illumina \
                 -ss HS25 \
                 -i {input.ref} \
                 -p \
                 -l {params.read_len} \
-                -N $num_reads \
+                -f $cov \
                 -m 500 \
                 -s 10 \
                 -rs {params.seed} \
                 -o results/simulated_data/tmp_{params.reads_millions}M \
                 --qprof {params.qprof}
 
-            mv results/simulated_data/tmp_{params.reads_millions}M_1.fq {output.fq[0]}
-            mv results/simulated_data/tmp_{params.reads_millions}M_2.fq {output.fq[1]}
+            lines=$(echo "$num_pairs * 4" | bc)
+            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]}
+            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq[1]}
 
             pigz -p 2 -c {output.fq[0]} > {output.gz[0]}
             pigz -p 2 -c {output.fq[1]} > {output.gz[1]}
@@ -199,24 +201,26 @@ else:
             fi
 
             num_reads=$(echo "{params.reads_millions} * 1000000" | bc)
+            cov=$(awk -v reads="$num_reads" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (reads * len * 1.5) / 3200000000 }}')
 
             art_illumina \
                 -ss HS25 \
                 -i {input.ref} \
                 -p \
                 -l {params.read_len} \
-                -N $num_reads \
+                -f $cov \
                 -m 500 \
                 -s 10 \
                 -rs {params.seed} \
                 -o results/simulated_data/tmp_{params.reads_millions}M \
                 --qprof {params.qprof}
 
+            lines=$(echo "$num_reads * 4" | bc)
             if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then
                 cat results/simulated_data/tmp_{params.reads_millions}M_1.fq \
-                    results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq}
+                    results/simulated_data/tmp_{params.reads_millions}M_2.fq | head -n $lines > {output.fq}
             elif [ -f "results/simulated_data/tmp_{params.reads_millions}M.fq" ]; then
-                cat results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq}
+                head -n $lines results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq}
             fi
 
             pigz -p 4 -c {output.fq} > {output.gz}
@@ -240,7 +244,8 @@ rule benchmark_tool:
         scenario="{scenario}"
     resources:
         mem_mb=config["resources"]["max_ram_mb"],
-        time_min=180
+        time_min=180,
+        cpus_per_task=1
     run:
         import subprocess
         import os
