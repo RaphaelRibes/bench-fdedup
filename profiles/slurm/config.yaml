@@ -9,8 +9,8 @@ slurm-keep-successful-logs: True
 
 default-resources:
   slurm_partition: "cpu-dedicated"
-  slurm_account: "dedicated-cpu@cirad"
-  runtime: 60
+  slurm_account: "dedicated-cpu@cirad-normal"
+  runtime: 48:00:00
   mem_mb: 2000
 
 # Gestion des ressources par règle

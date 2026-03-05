@@ -142,7 +142,6 @@ if READ_TYPE == "PE":
             seed=config["benchmark"]["seed"]
         resources:
             mem_mb=8000,
-            time_min=60
         log:
             "results/logs/simulate_{reads_millions}M.log"
         shell:
@@ -189,7 +188,6 @@ else:
             seed=config["benchmark"]["seed"]
         resources:
             mem_mb=8000,
-            time_min=60
         log:
             "results/logs/simulate_{reads_millions}M.log"
         shell:
@@ -240,7 +238,6 @@ rule benchmark_tool:
         scenario="{scenario}"
     resources:
         mem_mb=config["resources"]["max_ram_mb"],
-        time_min=180,
         cpus_per_task=1
     run:
         import subprocess
