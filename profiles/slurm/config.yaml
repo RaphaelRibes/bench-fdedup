@@ -10,20 +10,16 @@ slurm-keep-successful-logs: True
 default-resources:
   slurm_partition: "cpu-dedicated"
   slurm_account: "dedicated-cpu@cirad-normal"
-  runtime: 48:00:00
+  runtime: 2880
   mem_mb: 2000
 
 # Gestion des ressources par règle
 set-resources:
   simulate_data:
     mem_mb: 8000
-    time_min: 60
   benchmark_tool:
     mem_mb: 51200
-    time_min: 180
   aggregate_results:
     mem_mb: 4000
-    time_min: 30
   plot_comparison:
     mem_mb: 2000
-    time_min: 15
