@@ -3,6 +3,10 @@ executor: slurm
 jobs: 50
 latency-wait: 60
 
+resources:
+  cpus_per_task: 50
+  mem_gb: 200
+
 slurm-logdir: "slurm_logs"
 slurm-keep-successful-logs: True
 #slurm-efficiency-report: True

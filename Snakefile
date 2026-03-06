@@ -119,14 +119,6 @@ rule download_reference:
 # DATA SIMULATION
 # ----------------------------------------------------------------------------
 
-# ----------------------------------------------------------------------------
-# DATA SIMULATION
-# ----------------------------------------------------------------------------
-
-# ----------------------------------------------------------------------------
-# DATA SIMULATION
-# ----------------------------------------------------------------------------
-
 if READ_TYPE == "PE":
     rule simulate_data:
         """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode PE"""
@@ -163,7 +155,7 @@ if READ_TYPE == "PE":
                 -m 500 \
                 -s 10 \
                 -rs {params.seed} \
-                -o results/simulated_data/tmp_{params.reads_millions}M 
+                -o results/simulated_data/tmp_{params.reads_millions}M_
 
             lines=$(echo "$num_pairs * 4" | bc) 
             head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]} 

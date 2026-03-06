@@ -43,12 +43,10 @@ run = """
 echo "=== Running Full Benchmark on Slurm ===" && \
 snakemake \
     --profile $(pwd)/profiles/slurm \
-    --cores 100 \
     --latency-wait 60 \
     --rerun-incomplete \
     --keep-going \
     --notemp \
-    --jobs 50
 """
 
 run-local = """
