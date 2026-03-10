@@ -1,328 +1,286 @@
-# Snakefile
 import os
-import sys
+import yaml
 
-configfile: "config.yaml"
+configfile: "config/config.yaml"
 
+MREADS = float(config.get("Mreads", 1))
+_paired_raw = config.get("Paired", False)
+PAIRED = str(_paired_raw).lower() == "true"
+IN_FORMAT = config.get("InFormat", "fastq")
+OUT_FORMAT = config.get("OutFormat", "fastq")
+RUNS = int(config.get("Runs", 5))
 
-READ_TYPE = config.get("benchmark", {}).get("read_type", "SE")
+PAIRED_STR = "paired" if PAIRED else "single"
+IN_OUT_STR = f"{'c' if IN_FORMAT == 'fastq.gz' else 'd'}{'c' if OUT_FORMAT == 'fastq.gz' else 'd'}"
+CONFIG_PATH = f"{MREADS}M_{PAIRED_STR}_{IN_OUT_STR}"
 
-# ============================================================================
-# HELPERS
-# ============================================================================
+NUM_FRAGMENTS = int(MREADS * 1000000)
 
-def get_tool_exe(tool_name):
-    """Retourne le chemin vers le wrapper de l'outil"""
-    return f"scripts/wrap_{tool_name}.sh"
+# Core tools that handle both single and paired-end natively
+TOOLS = ["fdedup", "fastp", "clumpify", "prinseqpp", "cdhitdup"]
 
-
-def should_run_scenario(tool, scenario_id):
-    """Vérifie si un outil supporte un scénario donné"""
-    tool_config = next((t for t in config["tools"] if t["name"] == tool),None)
-    if not tool_config:
-        return False
-
-    scenario_config = next((s for s in config["scenarios"] if s["id"] == scenario_id),None)
-    if not scenario_config:
-        return False
-
-    # Vérifier support input
-    in_compressed = scenario_config["in_ext"].endswith(".gz")
-    if in_compressed and not tool_config.get("supports_cin",True):
-        return False
-    if not in_compressed and not tool_config.get("supports_din",True):
-        return False
-
-    # Vérifier support output
-    out_compressed = scenario_config["out_ext"].endswith(".gz")
-    if out_compressed and not tool_config.get("supports_cout",True):
-        return False
-    if not out_compressed and not tool_config.get("supports_dout",True):
-        return False
-
-    # Fastp special case: peut faire dout via stdout
-    if tool == "fastp" and scenario_id == "cin_dout":
-        return True  # Workaround avec stdout
-
-    return True
-
-
-def get_input_file(wildcards):
-    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario), None)
-    if not scenario:
-        raise ValueError(f"Scenario {wildcards.scenario} not found")
-    base = f"results/simulated_data/{wildcards.reads_millions}M"
-    ext = scenario['in_ext']
-    if READ_TYPE == "PE":
-        return [f"{base}_1{ext}", f"{base}_2{ext}"]
-    return f"{base}{ext}"
-
-
-def get_output_path(wildcards):
-    scenario = next((s for s in config["scenarios"] if s["id"] == wildcards.scenario), None)
-    if not scenario:
-        raise ValueError(f"Scenario {wildcards.scenario} not found")
-    base = f"results/simulated_data/{wildcards.reads_millions}M_{wildcards.tool}_{wildcards.scenario}"
-    ext = scenario['out_ext']
-    if READ_TYPE == "PE":
-        return [f"{base}_1{ext}", f"{base}_2{ext}"]
-    return f"{base}{ext}"
-
-
-# ============================================================================
-# RULES
-# ============================================================================
+if not PAIRED: TOOLS.append("seqkit")
+if PAIRED and IN_FORMAT == "fastq" and OUT_FORMAT == "fastq": TOOLS.append("fastuniq")
 
 rule all:
     input:
-        # Métriques consolidées
-        "results/metrics/consolidated_benchmark.csv",
-        # Graphiques pour chaque scénario
-        expand("results/plots/comparison_{scenario}.png",
-               scenario=[s["id"] for s in config["scenarios"]]),
-        # Résumé texte
-        "results/summary.txt"
-
-# ----------------------------------------------------------------------------
-# SETUP & BUILD
-# ----------------------------------------------------------------------------
-
-rule build_fdedup:
-    """Compile FDedup depuis le dépôt GitLab"""
-    output:
-        exe="tools/fdedup/target/release/fdedup",
-        stamp="tools/fdedup/.build_complete"
-    shell:
-        """
-        if [ ! -d "tools/fdedup" ]; then
-            git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git tools/fdedup
-        fi
-        cd tools/fdedup && cargo build --release
-        touch {output.stamp}
-        """
+        f"results/{CONFIG_PATH}/report.tsv",
+        f"results/{CONFIG_PATH}/performance_plot.png"
 
 rule download_reference:
-    """Télécharge le génome de référence HG38"""
     output:
-        "resources/hg38.fa"
+        "reference/GRCh38.fna.gz"
+    shell:
+        "wget -O {output} https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
+
+rule generate_reads:
+    input:
+        "reference/GRCh38.fna.gz"
+    output:
+        r1=temp(f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}"),
+        r2=temp(f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}") if PAIRED else []
+    run:
+        # Calculate exactly how many reads need to be unique vs duplicated
+        DUP_RATE = 0.10
+        NUM_UNIQUE = int(NUM_FRAGMENTS * (1 - DUP_RATE))
+        NUM_DUPES = NUM_FRAGMENTS - NUM_UNIQUE
+        LINES_TO_DUP = NUM_DUPES * 4
+
+        if PAIRED:
+            shell(
+                """
+                # Generate the 90% unique reads
+                wgsim -N {NUM_UNIQUE} -1 150 -2 150 {input} {output.r1}.tmp {output.r2}.tmp
+
+                # Grab the first 10% of reads and append them to the end of the file
+                head -n {LINES_TO_DUP} {output.r1}.tmp >> {output.r1}.tmp
+                head -n {LINES_TO_DUP} {output.r2}.tmp >> {output.r2}.tmp
+
+                # Strip the /1 and /2 suffixes from the FASTQ headers (line 1, 5, 9, etc.)
+                sed -i '1~4s|/1$||' {output.r1}.tmp
+                sed -i '1~4s|/2$||' {output.r2}.tmp
+
+                if [ "{IN_FORMAT}" = "fastq.gz" ]; then
+                    gzip -c {output.r1}.tmp > {output.r1}
+                    gzip -c {output.r2}.tmp > {output.r2}
+                else
+                    mv {output.r1}.tmp {output.r1}
+                    mv {output.r2}.tmp {output.r2}
+                fi
+                rm -f {output.r1}.tmp {output.r2}.tmp
+                """
+            )
+        else:
+            shell(
+                """
+                # Generate the 90% unique reads
+                wgsim -N {NUM_UNIQUE} -1 150 {input} {output.r1}.tmp /dev/null
+
+                # Grab the first 10% of reads and append them to the end of the file
+                head -n {LINES_TO_DUP} {output.r1}.tmp >> {output.r1}.tmp
+
+                if [ "{IN_FORMAT}" = "fastq.gz" ]; then
+                    gzip -c {output.r1}.tmp > {output.r1}
+                else
+                    mv {output.r1}.tmp {output.r1}
+                fi
+                rm -f {output.r1}.tmp
+                """
+            )
+
+rule install_fdedup:
+    output:
+        "fdedup/target/release/fdedup"
     shell:
         """
-        mkdir -p resources
-        if [ ! -f "{output}" ]; then
-            wget -q -O {output}.gz \
-                "ftp://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/GRCh38.primary_assembly.genome.fa.gz"
-            pigz -d {output}.gz
+        if [ ! -d "fdedup/.git" ]; then
+            rm -rf fdedup
+            git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git
+        fi
+        cd fdedup
+        RUSTFLAGS="-C linker=$CC" cargo build --release
+        """
+
+rule fastp:
+    input:
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+    output:
+        r1=temp(f"results/{CONFIG_PATH}/fastp/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{CONFIG_PATH}/fastp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{CONFIG_PATH}/fastp/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/fastp_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -D"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="fastp -i {input.r1} -o {output.r1} -D"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
 
-# ----------------------------------------------------------------------------
-# DATA SIMULATION
-# ----------------------------------------------------------------------------
-
-if READ_TYPE == "PE":
-    rule simulate_data:
-        """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode PE"""
-        input:
-            ref=config["resources"]["reference"]
-        output:
-            fq=["results/simulated_data/{reads_millions}M_1.fastq",
-                "results/simulated_data/{reads_millions}M_2.fastq"],
-            gz=["results/simulated_data/{reads_millions}M_1.fastq.gz","results/simulated_data/{reads_millions}M_2.fastq.gz"]
-        params:
-            reads_millions="{reads_millions}",
-            read_len=config["benchmark"]["read_length"],
-            seed=config["benchmark"]["seed"]
-        resources:
-            mem_mb=8000,
-        log:
-            "results/logs/simulate_{reads_millions}M.log"
-        shell:
-            r"""
-            set -e 
-
-            mkdir -p results/simulated_data 
-            mkdir -p tools/ART 
-
-            num_pairs=$(echo "{params.reads_millions} * 1000000 / 2" | bc) 
-            cov=$(awk -v pairs="$num_pairs" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (pairs * 2 * len * 1.5) / 3200000000 }}') 
-
-            art_illumina \
-                -ss HS25 \
-                -i {input.ref} \
-                -p \
-                -l {params.read_len} \
-                -f $cov \
-                -m 500 \
-                -s 10 \
-                -rs {params.seed} \
-                -o results/simulated_data/tmp_{params.reads_millions}M_
-
-            lines=$(echo "$num_pairs * 4" | bc) 
-            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_1.fq > {output.fq[0]} 
-            head -n $lines results/simulated_data/tmp_{params.reads_millions}M_2.fq > {output.fq[1]} 
-
-            pigz -p 2 -c {output.fq[0]} > {output.gz[0]} 
-            pigz -p 2 -c {output.fq[1]} > {output.gz[1]} 
-
-            rm -f results/simulated_data/tmp_{params.reads_millions}M* 
-            """
-else:
-    rule simulate_data:
-        """Génère des reads FASTQ réalistes style NovaSeq avec ART-Illumina en mode SE"""
-        input:
-            ref=config["resources"]["reference"]
-        output:
-            fq="results/simulated_data/{reads_millions}M.fastq",
-            gz="results/simulated_data/{reads_millions}M.fastq.gz"
-        params:
-            reads_millions="{reads_millions}",
-            read_len=config["benchmark"]["read_length"],
-            seed=config["benchmark"]["seed"]
-        resources:
-            mem_mb=8000,
-        log:
-            "results/logs/simulate_{reads_millions}M.log"
-        shell:
-            r"""
-            set -e 
-
-            mkdir -p results/simulated_data 
-            mkdir -p tools/ART 
-
-            num_reads=$(echo "{params.reads_millions} * 1000000" | bc) 
-            cov=$(awk -v reads="$num_reads" -v len="{params.read_len}" 'BEGIN {{ printf "%.4f", (reads * len * 1.5) / 3200000000 }}') 
-
-            art_illumina \
-                -ss HS25 \
-                -i {input.ref} \
-                -l {params.read_len} \
-                -f $cov \
-                -rs {params.seed} \
-                -o results/simulated_data/tmp_{params.reads_millions}M 
-
-            lines=$(echo "$num_reads * 4" | bc) 
-
-            if [ -f "results/simulated_data/tmp_{params.reads_millions}M_1.fq" ]; then 
-                cat results/simulated_data/tmp_{params.reads_millions}M_1.fq \
-                    results/simulated_data/tmp_{params.reads_millions}M_2.fq | head -n $lines > {output.fq} 
-            elif [ -f "results/simulated_data/tmp_{params.reads_millions}M.fq" ]; then 
-                head -n $lines results/simulated_data/tmp_{params.reads_millions}M.fq > {output.fq} 
-            fi 
-
-            pigz -p 4 -c {output.fq} > {output.gz} 
-            rm -f results/simulated_data/tmp_{params.reads_millions}M* 
-            """
-# ----------------------------------------------------------------------------
-# BENCHMARKING
-# ----------------------------------------------------------------------------
-# Règle benchmark_tool
-rule benchmark_tool:
+rule fdedup:
     input:
-        inp=get_input_file,
-        wrapper=lambda wildcards: get_tool_exe(wildcards.tool)
+        bin="fdedup/target/release/fdedup",
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        log="results/logs/{tool}/{reads_millions}M_{scenario}.log",
-        time_log="results/logs/{tool}/{reads_millions}M_{scenario}.time",
-        metrics="results/metrics/{tool}/{reads_millions}M_{scenario}.csv"
-    params:
-        tool="{tool}",
-        reads_millions="{reads_millions}",
-        scenario="{scenario}"
+        r1=temp(f"results/{CONFIG_PATH}/fdedup/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{CONFIG_PATH}/fdedup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{CONFIG_PATH}/fdedup/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/fdedup_{{run}}.tsv"
     resources:
-        mem_mb=config["resources"]["max_ram_mb"],
         cpus_per_task=1
-    run:
-        import subprocess
-        import os
+    shell:
+        """
+            if [ "{PAIRED}" = "True" ]; then
+                CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2}"
+                ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+            else
+                CMD="{input.bin} -1 {input.r1} -o {output.r1}"
+                ./tools_runner.sh "$CMD" {output.status} {output.r1}
+            fi
+            """
 
-        # Vérifier si le scénario est supporté
-        if not should_run_scenario(wildcards.tool, wildcards.scenario):
-            with open(output.metrics, 'w') as f:
-                f.write("tool,reads_millions,scenario,ram_gb,status,time_sec\n")
-                f.write(f"{wildcards.tool},{wildcards.reads_millions},{wildcards.scenario},NaN,NOT_SUPPORTED,0\n")
-            with open(output.log, 'w') as f:
-                f.write(f"Scenario {wildcards.scenario} not supported by {wildcards.tool}\n")
-            with open(output.time_log, 'w') as f:
-                f.write("")
-            return
-
-        out_paths = get_output_path(wildcards)
-        out_paths_str = ",".join(out_paths) if isinstance(out_paths, list) else out_paths
-        inp_paths_str = ",".join(input.inp) if isinstance(input.inp, list) else input.inp
-
-        cmd = [
-            input.wrapper,
-            inp_paths_str,
-            out_paths_str,
-            output.metrics,
-            output.log,
-            wildcards.reads_millions,
-            wildcards.scenario
-        ]
-
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=10800
-            )
-            with open(output.log, 'a') as f:
-                f.write(result.stdout)
-                f.write(result.stderr)
-        except subprocess.TimeoutExpired:
-            with open(output.log, 'a') as f:
-                f.write("\nTIMEOUT: Execution exceeded 3 hours\n")
-            with open(output.metrics, 'w') as f:
-                f.write("tool,reads_millions,scenario,ram_gb,status,time_sec\n")
-                f.write(f"{wildcards.tool},{wildcards.reads_millions},{wildcards.scenario},NaN,TIMEOUT,0\n")
-        except Exception as e:
-            with open(output.log, 'a') as f:
-                f.write(f"\nERROR: {str(e)}\n")
-        finally:
-            # We don't use temp() on out_fastq in output list because we clean explicitly here to support variable counts (PE vs SE)
-            if isinstance(out_paths, list):
-                for p in out_paths:
-                    if p.endswith('.fastq') and os.path.exists(p): os.remove(p)
-            else:
-                if isinstance(out_paths, str) and out_paths.endswith('.fastq') and os.path.exists(out_paths): os.remove(out_paths)
-# ----------------------------------------------------------------------------
-# AGGREGATION
-# ----------------------------------------------------------------------------
-
-rule aggregate_results:
+rule clumpify:
     input:
-        expand(
-            "results/metrics/{tool}/{reads_millions}M_{scenario}.csv",
-            tool=[t["name"] for t in config["tools"]],
-            reads_millions=config["reads_millions"],  # ← CORRECTION
-            scenario=[s["id"] for s in config["scenarios"]]
-        )
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        "results/metrics/consolidated_benchmark.csv"
-    script:
-        "scripts/aggregate_results.py"
+        r1=temp(f"results/{CONFIG_PATH}/clumpify/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{CONFIG_PATH}/clumpify/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{CONFIG_PATH}/clumpify/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/clumpify_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="clumpify.sh in={input.r1} in2={input.r2} out={output.r1} out2={output.r2} dedupe=t"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="clumpify.sh in={input.r1} out={output.r1} dedupe=t"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        fi
+        """
 
-# ----------------------------------------------------------------------------
-# PLOTTING
-# ----------------------------------------------------------------------------
-
-rule plot_comparison:
-    """Génère les graphiques de comparaison par scénario"""
+rule seqkit:
     input:
-        "results/metrics/consolidated_benchmark.csv"
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}"
     output:
-        "results/plots/comparison_{scenario}.png"
+        r1=temp(f"results/{CONFIG_PATH}/seqkit/run_{{run}}/R1.{OUT_FORMAT}"),
+        status=f"results/{CONFIG_PATH}/seqkit/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/seqkit_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        CMD="seqkit rmdup -s {input.r1} -o {output.r1} -j {threads}"
+        ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        """
+
+rule fastuniq:
+    input:
+        r1=f"generated_reads/{CONFIG_PATH}/R1.fastq",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.fastq"
+    output:
+        r1=temp(f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/R1.fastq"),
+        r2=temp(f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/R2.fastq"),
+        status=f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/fastuniq_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        LIST="results/{CONFIG_PATH}/fastuniq/run_{wildcards.run}/fq_list.txt"
+        mkdir -p results/{CONFIG_PATH}/fastuniq/run_{wildcards.run}
+        echo "{input.r1}" > $LIST
+        echo "{input.r2}" >> $LIST
+        CMD="fastuniq -i $LIST -t q -o {output.r1} -p {output.r2}"
+        ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        """
+
+rule prinseqpp:
+    input:
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+    output:
+        r1=temp(f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/prinseqpp_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        GZ_FLAG=""
+        if [ "{OUT_FORMAT}" = "fastq.gz" ]; then
+            GZ_FLAG="-out_gz"
+        fi
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="prinseq++ -fastq {input.r1} -fastq2 {input.r2} -out_good {output.r1} -out_good2 {output.r2} -out_single /dev/null -out_single2 /dev/null -out_bad /dev/null -out_bad2 /dev/null -derep $GZ_FLAG"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="prinseq++ -fastq {input.r1} -out_good {output.r1} -out_bad /dev/null -derep $GZ_FLAG"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        fi
+        """
+
+rule cdhitdup:
+    input:
+        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+    output:
+        r1=temp(f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{CONFIG_PATH}/cdhitdup_{{run}}.tsv"
+    resources:
+        cpus_per_task=1
+    shell:
+        """
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="cd-hit-dup -i {input.r1} -i2 {input.r2} -o {output.r1} -o2 {output.r2}"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="cd-hit-dup -i {input.r1} -o {output.r1}"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        fi
+        # Clean up cluster files created by cd-hit-dup
+        rm -f {output.r1}.clstr {output.r2}.clstr 2>/dev/null || true
+        """
+
+rule report:
+    input:
+        status=expand(f"results/{CONFIG_PATH}/{{tool}}/run_{{run}}/status.txt", tool=TOOLS, run=range(1, RUNS + 1)),
+        benchmarks=expand(f"benchmarks/{CONFIG_PATH}/{{tool}}_{{run}}.tsv", tool=TOOLS, run=range(1, RUNS + 1))
+    output:
+        f"results/{CONFIG_PATH}/report.tsv"
     params:
-        scenario="{scenario}"
+        tools=TOOLS,
+        runs=RUNS,
+        mreads=MREADS,
+        paired=PAIRED_STR,
+        in_out=IN_OUT_STR,
+        config_path=CONFIG_PATH
     script:
-        "scripts/plot_results.py"
+        "generate_report.py"
 
-rule generate_summary:
-    """Génère un résumé texte du benchmark"""
+rule plot:
     input:
-        "results/metrics/consolidated_benchmark.csv"
+        f"results/{CONFIG_PATH}/report.tsv"
     output:
-        "results/summary.txt"
+        f"results/{CONFIG_PATH}/performance_plot.png"
     script:
-        "scripts/generate_summary.py"
+        "plot_report.py"

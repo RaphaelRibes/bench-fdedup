@@ -1,6 +1,7 @@
 # FDedup
 
 
+```
  /$$$$$$$$ /$$$$$$$                  /$$
 | $$_____/| $$__  $$                | $$
 | $$      | $$  \ $$  /$$$$$$   /$$$$$$$ /$$   /$$  /$$$$$$
@@ -30,6 +31,7 @@ Options:
   -H, --hachage <HACHAGE>      Spécifier manuellement la taille de hachage (64 ou 128 bits) [possible values: 64, 128]
   -h, --help                   Print help
   -V, --version                Print version
+```
 
 > Cet outils n'est pas installé de base, tu peux le trouver ici: <https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git>
 
@@ -43,8 +45,7 @@ Decompressed & Compressed
 
 # Fastp
 
-┌─[±][main U:2 ✗][FDedup][]
-└─▪ pixi run -e bench fastp --help
+```
 usage: /media/raphael/RawStorage/M1/stage_M2/scratch/FDedup/.pixi/envs/bench/bin/fastp [options] ...
 options:
   -i, --in1                            read1 input file name (string [=])
@@ -136,7 +137,7 @@ options:
       --cut_by_quality_aggressive      DEPRECATED, use --cut_right instead.
       --discard_unmerged               DEPRECATED, no effect now, see the introduction for merging.
   -?, --help                           print this message
-
+```
 ## In
 
 Decompressed & Compressed
@@ -147,8 +148,7 @@ Decompressed & Compressed
 
 # Fastuniq
 
-┌─[±][main U:2 ✗][FDedup][]
-└─▪ pixi run -e bench fastuniq
+```
 -i : The input file list of paired FSATQ sequence files [FILE IN]
         Maximum 1000 pairs
 
@@ -387,7 +387,7 @@ Java Parameters:
 
 Please contact Brian Bushnell at <bbushnell@lbl.gov> if you encounter any problems.
 For documentation and the latest version, visit: <https://bbmap.org>
-
+```
 # Intro
 
 Decompressed & Compressed
@@ -395,3 +395,247 @@ Decompressed & Compressed
 ## Out
 
 Decompressed & Compressed
+
+# Seqkit rmdup
+
+```
+remove duplicated sequences by ID/name/sequence
+
+Attention:
+  1. When comparing by sequences, both positive and negative strands are
+     compared. Switch on -P/--only-positive-strand for considering the
+     positive strand only.
+  2. Only the first record is saved for duplicates.
+
+Usage:
+  seqkit rmdup [flags] 
+
+Flags:
+  -n, --by-name                by full name instead of just id
+  -s, --by-seq                 by seq
+  -D, --dup-num-file string    file to save numbers and ID lists of duplicated seqs
+  -d, --dup-seqs-file string   file to save duplicated seqs
+  -h, --help                   help for rmdup
+  -i, --ignore-case            ignore case
+  -P, --only-positive-strand   only considering positive strand when comparing by sequence
+
+Global Flags:
+      --alphabet-guess-seq-length int   length of sequence prefix of the first FASTA record based on
+                                        which seqkit guesses the sequence type (0 for whole seq)
+                                        (default 10000)
+      --compress-level int              compression level for gzip, zstd, xz and bzip2. type "seqkit -h"
+                                        for the range and default value for each format (default -1)
+      --id-ncbi                         FASTA head is NCBI-style, e.g. >gi|110645304|ref|NC_002516.2|
+                                        Pseud...
+      --id-regexp string                regular expression for parsing ID (default "^(\\S+)\\s?")
+  -X, --infile-list string              file of input files list (one file per line), if given, they are
+                                        appended to files from cli arguments
+  -w, --line-width int                  line width when outputting FASTA format (0 for no wrap) (default 60)
+  -o, --out-file string                 out file ("-" for stdout, suffix .gz for gzipped out) (default "-")
+      --quiet                           be quiet and do not show extra information
+  -t, --seq-type string                 sequence type (dna|rna|protein|unlimit|auto) (for auto, it
+                                        automatically detect by the first sequence) (default "auto")
+      --skip-file-check                 skip input file checking when given a file list if you believe
+                                        these files do exist
+  -j, --threads int                     number of CPUs. can also set with environment variable
+                                        SEQKIT_THREADS) (default 4)
+```
+
+## In
+Decompressed & Compressed
+
+## Out
+Decompressed & Compressed
+
+
+# PRINSEQ++
+
+```shell
+
+        PRINSEQ++ 1.2
+            
+PRINSEQ++ is a C++ implementation of the prinseq-lite.pl program. It can be used 
+to filter, reformat or trim genomic and metagenomic sequence data. It is 5X faster 
+than prinseq-lite.pl and uses less RAM thanks to the use of multi-threading 
+and the cboost libraries. It can read and write compressed (gzip) files, drastically 
+reducing the use of hard drive.
+
+        
+Option:
+    -h | -help
+        Print the help page; ignore other arguments.
+        
+    -v | -version
+        Print version; ignore other arguments.
+        
+    -threads 
+        Nuber of threads to use. Note that if more than one thread is used, output
+        sequences might not be in the same order as input sequences. (Default=1)
+    
+    -VERBOSE <int>
+        Format of the report of filtered reads, VERBOSE=1 prints information only
+        on the filters that removed sequences. VERBOSE=2 prints numbers for filters 
+        in order (min_len, max_len, min_cg, max_cg, min_qual_score, min_qual_mean,
+        ns_max_n, noiupac, derep, lc_entropy, lc_dust, trim_tail_left, trim_tail_right, 
+        trim_qual_left, trim_qual_right, trim_left, trim_right) to compare stats of diferent files.
+        VERBOSE=0 prints nothing.
+        (Default=1)
+    
+    ***** INPUT OPTIONS *****
+    
+    -fastq <file>
+        Input file in FASTQ format. Can also read a compressed (.gz) file.
+        
+    -fastq2 <file>
+        Input file in FASTQ format for pair-end reads. Can also read a 
+        compressed (.gz) file.
+        
+    -FASTA
+        Input is in fasta format (no quality). Note that the output format is 
+        still fastq by default. Quality will be treated as 31 (A) for all bases.
+        
+    -phred64
+        Input quality is in phred64 format. This is for older Illumina/Solexa reads.
+
+    ***** OUTPUT OPTION *****
+    
+    -out_format <int>
+        Set output format. 0 FASTQ, 1 FASTA. (Default=0)
+        
+    -out_name <string>
+        For pair-end sequences, the output files are <string>_good_out_R1 and
+        <string>_good_out_R2 for pairs where both reads pass quality control,
+        <string>_single_out_R1 and <string>_single_out_R2 for read that passed
+        quality control but mate didn't. <string>_bad_out_R1 and <string>_bad_out_R2  
+        for reads that fail quality controls. [Default = random size 6 string] 
+    
+    -rm_header
+        Remove the header in the 3rd line of the fastq (+header -> +). This does
+        not change the header in the 1st line (@header).
+        
+    -out_gz 
+        Write the output to a compressed file (WARNING this can be really SLOW)
+        
+    -out_good  , -out_single , -out_bad,
+    -out_good2 , -out_single2, -out_bad2
+        Rename the output files idividually, this overwrites the names given by
+        -out_name only for the selected files. File extension won't be added 
+        automatically. (TIP: if you don't need a file, set its name to /dev/null)
+        
+    ***** FILTER OPTION ******
+        
+    -min_len <int>
+        Filter sequence shorter than min_len.
+    
+    -max_len <int>
+        Filter sequence longer than max_len.
+        
+    -min_gc <float>
+        Filter sequence with GC percent content below min_gc.
+    
+    -max_gc <float>
+        Filter sequence with GC percent content above min_gc.
+    
+    -min_qual_score <int>
+        Filter sequence with at least one base with quality score below 
+        min_qual_score.
+        
+    -min_qual_mean <int>
+        Filter sequence with quality score mean below min_qual_mean.
+        
+    -ns_max_n <int>
+        Filter sequence with more than ns_max_n Ns.
+   
+    -noiupac         
+        Filter sequence with characters other than A, C, G, T or N.
+
+    -derep
+        Filter duplicated sequences. This only remove exact duplicates.
+        
+    -lc_entropy=[float]
+        Filter sequences with entropy lower than [float]. [float] should be in
+        the 0-1 interval. (Default=0.5)
+
+    -lc_dust=[float]
+        Filter sequences with dust_score lower than [float]. [float] should be in
+        the 0-1 interval. (Default=0.5)
+        
+    ***** TRIM OPTIONS *****
+
+    -trim_left <integer>
+        Trim <integer> bases from the left (5'->3').
+        
+    -trim_right <integer>
+        Trim <integer> bases from the right (3'->5').
+    
+    -trim_tail_left <integer>
+        Trim poly-A/T tail with a minimum length of <integer> at the
+        5'-end.
+
+    -trim_tail_right <integer>
+        Trim poly-A/T tail with a minimum length of <integer> at the
+        3'-end.
+
+    -trim_qual_rule <string>
+        Rule to use to compare quality score to calculated value. Allowed
+        options are lt (less than), gt (greater than) and et (equal to).
+        [default: lt]
+
+    -trim_qual_left=[float]
+        Trim recursively from the 3'-end chunks of length -trim_qual_step if the
+        mean quality of the first -trim_qual_window bases is less than [float]. 
+        (Default=20)
+        
+    -trim_qual_right=[float]
+        Trim recursively from the 5'-end chunks of length -trim_qual_step if the
+        mean quality of the last -trim_qual_window bases is less than [float]. 
+        (Default=20)    
+
+    -trim_qual_window [int]
+        Size of the window used by trim_qual_left and trim_qual_right (Default=5)
+
+    -trim_qual_step [int]
+        Step size used by trim_qual_left and trim_qual_right (Default=2)
+    
+    -trim_qual_type <string>
+        Type of quality score calculation to use. Allowed options are min,
+        mean, max and sum. [default= min]
+```
+
+## In
+Decompressed & Compressed
+
+## Out
+Decompressed & Compressed
+
+# CD-HIT-DUP
+
+```
+Usage:
+cd-hit-dup -i input.fa -o output [other options] (for single reads FASTQ)
+cd-hit-dup -i input.fq -o output [other options] (for single reads FASTA)
+cd-hit-dup -i R1.fq -i2 R2.fq -o output -o2 output-R2 [other options] (for PE reads FASTQ)
+cd-hit-dup -i R1.fa -i2 R2.fa -o output -o2 output-R2 [other options] (for PE reads FASTA)
+
+Options:
+    -i        Input file (FASTQ or FASTA);
+    -i2       Second input file (FASTQ or FASTA);
+    -o        Output file;
+    -o2       Output file for R2;
+    -d        Description length (default 0, truncate at the first whitespace character)
+    -u        Length of prefix to be used in the analysis (default 0, for full/maximum length);
+    -m        Match length (true/false, default true);
+    -e        Maximum number of mismatches allowd;
+    -f        Filter out chimeric clusters (true/false, default false);
+    -s        Minimum length of common sequence shared between a chimeric read
+              and each of its parents (default 30, minimum 20);
+    -a        Abundance cutoff (default 1 without chimeric filtering, 2 with chimeric filtering);
+    -b        Abundance ratio between a parent read and chimeric read (default 1);
+    -p        Dissimilarity control for chimeric filtering (default 1);
+```
+
+## In
+Decompressed
+
+## Out
+Decompressed

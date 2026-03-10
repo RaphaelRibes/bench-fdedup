@@ -1,4 +1,12 @@
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+*.log
+results
+benchmark*
+.snakemake
 .idea
+fastp*
+reference
+fdedup
+generated_reads

@@ -1,142 +1,37 @@
-# pixi.toml
 [workspace]
 channels = ["conda-forge", "bioconda"]
 name = "bench_fdedup"
 platforms = ["linux-64"]
 version = "0.1.0"
 
-# ============================================================================
-# TASKS - Commandes de lancement
-# ============================================================================
-
 [tasks]
-# Initialisation des dossiers
-init-dirs = "mkdir -p results/logs results/metrics results/plots results/simulated_data"
-
-install = "pixi install"
-
-# Le setup appelle maintenant les scripts externes
-setup = { depends-on = ["install", "build-fdedup", "download-reference", "init-dirs"] }
-
-# Appel du script externe pour FDedup
-build-fdedup = "bash scripts/build_fdedup.sh"
-
-# Appel du script externe pour le génome
-download-reference = "bash scripts/download_reference.sh"
-
-# Installation manuelle d'ART (si besoin)
-install-art-manual = "bash scripts/install_art_manual.sh"
-
-# --- Les autres tâches restent simples ---
-dry-run = """
-echo "=== Snakemake Dry-Run ===" && \
-snakemake \
-    --profile $(pwd)/profiles/slurm \
-    --dry-run \
-    --cores 1 \
-    --config reads_millions='[5,10]' \
-    --notemp \
-    | tee results/logs/dryrun_$(date +%Y%m%d_%H%M%S).log
-"""
-
-run = """
-echo "=== Running Full Benchmark on Slurm ===" && \
-snakemake \
-    --profile $(pwd)/profiles/slurm \
-    --latency-wait 60 \
-    --rerun-incomplete \
-    --keep-going \
-    --notemp \
-"""
-
-run-local = """
-echo "=== Running Local Test Benchmark ===" && \
-snakemake \
-    --profile $(pwd)/profiles/slurm \
-    --cores 4 \
-    --config reads_millions='[5,10,15]' \
-    --rerun-incomplete \
-    --keep-going \
-    --local-cores 2
-"""
-
-unlock = """
-echo "=== Unlocking Snakemake ===" && \
-(snakemake --unlock --profile $(pwd)/profiles/slurm || snakemake --unlock --cores 1) || echo "Warning: Unlock failed"
-"""
-
-clean-locks = "rm -rf .snakemake/locks/* .snakemake/incomplete/*"
-aggregate = "snakemake results/metrics/consolidated_benchmark.csv --cores 1 --rerun-incomplete --use-conda"
-plot = "snakemake results/plots/ --cores 4 --rerun-incomplete --use-conda"
-clean-results = "rm -rf results/simulated_data/*.fastq results/simulated_data/*.fastq.gz results/simulated_data/*_fdedup.* results/simulated_data/*_fastp.* results/simulated_data/*_fastuniq.* results/simulated_data/*_clumpify.*"
-clean-all = "rm -rf results/ .snakemake/ tools/fdedup/target/"
-status = "snakemake --list 2>&1 | head -50"
-dag = "mkdir -p results/plots && snakemake --dag --config reads_millions='[5,10]' | dot -Tpng > results/plots/workflow_dag.png"
-slurm-status = "squeue -u $USER | grep -E 'bench_fdedup|snakemake' || echo 'No running jobs'"
-slurm-cancel = "scancel -u $USER -n 'bench_fdedup' && scancel -u $USER -n 'snakemake'"
-
-# ============================================================================
-# DEPENDENCIES - CORRIGÉES
-# ============================================================================
+bench-single = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=false InFormat=fastq OutFormat=fastq Runs=10", args = ["MReads"] }
+bench-paired = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=true InFormat=fastq OutFormat=fastq Runs=10", args = ["MReads"] }
+bench-single-gz = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10", args = ["MReads"] }
+bench-paired-gz = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10", args = ["MReads"] }
 
 [dependencies]
-# Outils de déduplication
-fastuniq = ">=1.1, <2"
-bbmap = ">=39.79, <40"           # Pour Clumpify (clumpify.sh)
-fastp = ">=0.23.0, <1"           # Version stable avec dedup
+pixi-pycharm = ">=0.0.10,<0.0.11"
+python = "3.12.*"
+fastp = ">=1.1.0,<2"
+fastuniq = ">=1.1,<2"
+seqkit = ">=2.13.0,<3"
+wgsim = ">=1.0,<2"
+bbmap = ">=39.01,<40"
+rust = ">=1.70,<2"
+gcc_linux-64 = "*"
+gxx_linux-64 = "*"
+pkg-config = "*"
+zlib = "*"
+cmake = "*"
+pandas = ">=2.2.1,<3"
+matplotlib-base = ">=3.8.3,<4"
+seaborn = ">=0.13.2,<0.14"
+packaging = "<26"
+cd-hit-auxtools = ">=4.8.1,<5"
+prinseq-plus-plus = ">=1.2.4,<2"
 
-# Simulation de données - Package ART (nom correct dans bioconda)
-art = ">=2016.06.05"
-
-# Compression / Décompression
-pigz = ">=2.8, <3"               # Compression parallèle gzip
-
-# Build FDedup
-rust = "=1.93.1,<1.94"              # Compiler FDedup
-
-# Python et librairies
-python = "3.12.*"                # Version stable pour snakemake
-gcc_linux-64 = ">=15.2.0,<15.3"  # Remplace gcc
-gxx_linux-64 = ">=15.2.0,<15.3"  # Souvent nécessaire en tandem avec gcc
-sysroot_linux-64 = ">=2.28"      # Assure la compatibilité glibc
-plac = ">=1.4.5,<2"
 
 [pypi-dependencies]
 snakemake = "==8.27.1"
-snakemake-executor-plugin-slurm = "*"
-
-# Data processing
-polars = ">=0.20, <2"
-pandas = ">=2.0, <3"
-
-# Visualization
-matplotlib = ">=3.7, <4"
-seaborn = ">=0.13, <0.14"
-
-# Utilities
-numpy = ">=1.24, <3"
-pyyaml = ">=6.0, <7"
-
-# ============================================================================
-# ENVIRONNEMENTS SPÉCIFIQUES - CORRIGÉS
-# ============================================================================
-
-[feature.dev.dependencies]
-# Dépendances pour développement
-pytest = ">=7.0, <8"
-black = ">=23.0, <24"
-flake8 = ">=6.0, <7"
-
-[environments]
-default = ["slurm"]
-dev = ["slurm", "dev"]
-
-# ============================================================================
-# ACTIVATION SCRIPTS
-# ============================================================================
-
-[activation]
-scripts = ["scripts/activate.sh"]
-
-[feature.slurm.activation]
-scripts = ["scripts/activate_slurm.sh"]
+snakemake-executor-plugin-slurm = ">=2.3.1, <3"

@@ -1,0 +1,5 @@
+Mreads: 1
+Paired: true
+InFormat: "fastq"
+OutFormat: "fastq"
+Runs: 10
