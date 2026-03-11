@@ -27,6 +27,9 @@ if not PAIRED: TOOLS.append("seqkit")
 if PAIRED and IN_FORMAT == "fastq" and OUT_FORMAT == "fastq": TOOLS.append("fastuniq")
 
 rule all:
+    resources:
+        cpus_per_task=1,
+        mem_mb=2000
     input:
         expand("results/{mreads}M_{paired}_{in_out}/report.tsv", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR),
         expand("results/{mreads}M_{paired}_{in_out}/performance_plot.png", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR)
@@ -34,6 +37,9 @@ rule all:
 rule download_reference:
     output:
         "reference/GRCh38.fna.gz"
+    resources:
+        cpus_per_task=1,
+        mem_mb=2000
     shell:
         "wget -O {output} https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
 
@@ -99,6 +105,9 @@ rule generate_reads:
 rule install_fdedup:
     output:
         "fdedup/target/release/fdedup"
+    resources:
+        cpus_per_task=1,
+        mem_mb=2000
     shell:
         """
         if [ ! -d "fdedup/.git" ]; then
@@ -289,6 +298,9 @@ rule report:
         paired=PAIRED_STR,
         in_out=IN_OUT_STR,
         config_path=lambda wildcards: f"{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}"
+    resources:
+        cpus_per_task=1,
+        mem_mb=2000
     script:
         "generate_report.py"
 
