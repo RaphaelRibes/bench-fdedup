@@ -10,6 +10,9 @@ bench-paired = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --c
 bench-single-gz = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
 bench-paired-gz = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
 
+[activation.env]
+PYTHONNOUSERSITE = "1"
+
 [dependencies]
 pixi-pycharm = ">=0.0.10,<0.0.11"
 python = "3.12.*"
