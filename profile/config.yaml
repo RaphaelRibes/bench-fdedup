@@ -1,0 +1,16 @@
+executor: slurm
+jobs: 50
+latency-wait: 60
+
+slurm-logdir: "slurm_logs"
+slurm-keep-successful-logs: True
+slurm-efficiency-report: True
+
+resources:
+  cpus_per_task: 50
+
+default-resources:
+  slurm_partition: "cpu-dedicated"
+  slurm_account: "dedicated-cpu@cirad"
+  runtime: 60
+  mem_mb: 2000

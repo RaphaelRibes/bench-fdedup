@@ -5,10 +5,10 @@ platforms = ["linux-64"]
 version = "0.1.0"
 
 [tasks]
-bench-single = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=false InFormat=fastq OutFormat=fastq Runs=10"
-bench-paired = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=true InFormat=fastq OutFormat=fastq Runs=10"
-bench-single-gz = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
-bench-paired-gz = "snakemake -c 1 --executor slurm --jobs 50 --rerun-incomplete --config Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
+bench-single = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 50 --rerun-incomplete --config Paired=false InFormat=fastq OutFormat=fastq Runs=10"
+bench-paired = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 50 --rerun-incomplete --config Paired=true InFormat=fastq OutFormat=fastq Runs=10"
+bench-single-gz = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 50 --rerun-incomplete --config Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
+bench-paired-gz = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 50 --rerun-incomplete --config Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10"
 
 [activation.env]
 PYTHONNOUSERSITE = "1"
