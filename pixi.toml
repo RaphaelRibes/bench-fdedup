@@ -9,6 +9,8 @@ bench-single = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MRe
 bench-paired = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=true InFormat=fastq OutFormat=fastq Runs=10", args = ["MReads"] }
 bench-single-gz = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10", args = ["MReads"] }
 bench-paired-gz = { cmd = "snakemake -c 1 --rerun-incomplete --config Mreads={{ MReads }} Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10", args = ["MReads"] }
+bench-local = "snakemake --cores all --rerun-incomplete"
+bench-slurm = "snakemake --executor slurm --jobs 100 --rerun-incomplete"
 
 [dependencies]
 pixi-pycharm = ">=0.0.10,<0.0.11"
