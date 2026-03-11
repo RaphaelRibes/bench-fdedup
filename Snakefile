@@ -3,7 +3,10 @@ import yaml
 
 configfile: "config/config.yaml"
 
-MREADS = float(config.get("Mreads", 1))
+VOLUMES = config.get("Mreads", [1])
+if isinstance(VOLUMES, (int, float)):
+    VOLUMES = [VOLUMES]
+
 _paired_raw = config.get("Paired", False)
 PAIRED = str(_paired_raw).lower() == "true"
 IN_FORMAT = config.get("InFormat", "fastq")
@@ -12,9 +15,10 @@ RUNS = int(config.get("Runs", 5))
 
 PAIRED_STR = "paired" if PAIRED else "single"
 IN_OUT_STR = f"{'c' if IN_FORMAT == 'fastq.gz' else 'd'}{'c' if OUT_FORMAT == 'fastq.gz' else 'd'}"
-CONFIG_PATH = f"{MREADS}M_{PAIRED_STR}_{IN_OUT_STR}"
+BASE_PATH = "{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}"
 
-NUM_FRAGMENTS = int(MREADS * 1000000)
+def get_base_path(wildcards):
+    return f"{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}"
 
 # Core tools that handle both single and paired-end natively
 TOOLS = ["fdedup", "fastp", "clumpify", "prinseqpp", "cdhitdup"]
@@ -24,8 +28,8 @@ if PAIRED and IN_FORMAT == "fastq" and OUT_FORMAT == "fastq": TOOLS.append("fast
 
 rule all:
     input:
-        f"results/{CONFIG_PATH}/report.tsv",
-        f"results/{CONFIG_PATH}/performance_plot.png"
+        expand("results/{mreads}M_{paired}_{in_out}/report.tsv", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR),
+        expand("results/{mreads}M_{paired}_{in_out}/performance_plot.png", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR)
 
 rule download_reference:
     output:
@@ -37,10 +41,14 @@ rule generate_reads:
     input:
         "reference/GRCh38.fna.gz"
     output:
-        r1=temp(f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}"),
-        r2=temp(f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}") if PAIRED else []
+        r1=temp("generated_reads/{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/R1.{IN_FORMAT}"),
+        r2=temp("generated_reads/{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/R2.{IN_FORMAT}") if PAIRED else []
+    resources:
+        cpus_per_task=1,
+        mem_mb=32000
     run:
         # Calculate exactly how many reads need to be unique vs duplicated
+        NUM_FRAGMENTS = int(float(wildcards.mreads) * 1000000)
         DUP_RATE = 0.10
         NUM_UNIQUE = int(NUM_FRAGMENTS * (1 - DUP_RATE))
         NUM_DUPES = NUM_FRAGMENTS - NUM_UNIQUE
@@ -103,16 +111,17 @@ rule install_fdedup:
 
 rule fastp:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{CONFIG_PATH}/fastp/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{CONFIG_PATH}/fastp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{CONFIG_PATH}/fastp/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/fastp/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/fastp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/fastp/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/fastp_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/fastp_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -127,16 +136,17 @@ rule fastp:
 rule fdedup:
     input:
         bin="fdedup/target/release/fdedup",
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{CONFIG_PATH}/fdedup/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{CONFIG_PATH}/fdedup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{CONFIG_PATH}/fdedup/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/fdedup/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/fdedup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/fdedup/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/fdedup_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/fdedup_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
             if [ "{PAIRED}" = "True" ]; then
@@ -150,16 +160,17 @@ rule fdedup:
 
 rule clumpify:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{CONFIG_PATH}/clumpify/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{CONFIG_PATH}/clumpify/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{CONFIG_PATH}/clumpify/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/clumpify/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/clumpify/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/clumpify/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/clumpify_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/clumpify_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -173,14 +184,15 @@ rule clumpify:
 
 rule seqkit:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}"
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}"
     output:
-        r1=temp(f"results/{CONFIG_PATH}/seqkit/run_{{run}}/R1.{OUT_FORMAT}"),
-        status=f"results/{CONFIG_PATH}/seqkit/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/seqkit/run_{{run}}/R1.{OUT_FORMAT}"),
+        status=f"results/{BASE_PATH}/seqkit/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/seqkit_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/seqkit_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
         CMD="seqkit rmdup -s {input.r1} -o {output.r1} -j {threads}"
@@ -189,20 +201,21 @@ rule seqkit:
 
 rule fastuniq:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.fastq",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.fastq"
+        r1=f"generated_reads/{BASE_PATH}/R1.fastq",
+        r2=f"generated_reads/{BASE_PATH}/R2.fastq"
     output:
-        r1=temp(f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/R1.fastq"),
-        r2=temp(f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/R2.fastq"),
-        status=f"results/{CONFIG_PATH}/fastuniq/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/fastuniq/run_{{run}}/R1.fastq"),
+        r2=temp(f"results/{BASE_PATH}/fastuniq/run_{{run}}/R2.fastq"),
+        status=f"results/{BASE_PATH}/fastuniq/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/fastuniq_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/fastuniq_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
-        LIST="results/{CONFIG_PATH}/fastuniq/run_{wildcards.run}/fq_list.txt"
-        mkdir -p results/{CONFIG_PATH}/fastuniq/run_{wildcards.run}
+        LIST="results/{wildcards.mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{{wildcards.run}}/fq_list.txt"
+        mkdir -p results/{wildcards.mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{{wildcards.run}}
         echo "{input.r1}" > $LIST
         echo "{input.r2}" >> $LIST
         CMD="fastuniq -i $LIST -t q -o {output.r1} -p {output.r2}"
@@ -211,16 +224,17 @@ rule fastuniq:
 
 rule prinseqpp:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{CONFIG_PATH}/prinseqpp/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/prinseqpp/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/prinseqpp/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/prinseqpp/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/prinseqpp_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/prinseqpp_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
         GZ_FLAG=""
@@ -238,16 +252,17 @@ rule prinseqpp:
 
 rule cdhitdup:
     input:
-        r1=f"generated_reads/{CONFIG_PATH}/R1.{IN_FORMAT}",
-        r2=f"generated_reads/{CONFIG_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{CONFIG_PATH}/cdhitdup/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/cdhitdup/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/cdhitdup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/cdhitdup/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{CONFIG_PATH}/cdhitdup_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/cdhitdup_{{run}}.tsv"
     resources:
-        cpus_per_task=1
+        cpus_per_task=1,
+        mem_mb=32000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -263,24 +278,24 @@ rule cdhitdup:
 
 rule report:
     input:
-        status=expand(f"results/{CONFIG_PATH}/{{tool}}/run_{{run}}/status.txt", tool=TOOLS, run=range(1, RUNS + 1)),
-        benchmarks=expand(f"benchmarks/{CONFIG_PATH}/{{tool}}_{{run}}.tsv", tool=TOOLS, run=range(1, RUNS + 1))
+        status=expand(f"results/{{{{mreads}}}}M_{PAIRED_STR}_{IN_OUT_STR}/{{tool}}/run_{{run}}/status.txt", tool=TOOLS, run=range(1, RUNS + 1)),
+        benchmarks=expand(f"benchmarks/{{{{mreads}}}}M_{PAIRED_STR}_{IN_OUT_STR}/{{tool}}_{{run}}.tsv", tool=TOOLS, run=range(1, RUNS + 1))
     output:
-        f"results/{CONFIG_PATH}/report.tsv"
+        f"results/{BASE_PATH}/report.tsv"
     params:
         tools=TOOLS,
         runs=RUNS,
-        mreads=MREADS,
+        mreads=lambda wildcards: wildcards.mreads,
         paired=PAIRED_STR,
         in_out=IN_OUT_STR,
-        config_path=CONFIG_PATH
+        config_path=lambda wildcards: f"{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}"
     script:
         "generate_report.py"
 
 rule plot:
     input:
-        f"results/{CONFIG_PATH}/report.tsv"
+        f"results/{BASE_PATH}/report.tsv"
     output:
-        f"results/{CONFIG_PATH}/performance_plot.png"
+        f"results/{BASE_PATH}/performance_plot.png"
     script:
         "plot_report.py"
