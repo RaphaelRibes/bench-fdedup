@@ -130,7 +130,7 @@ rule fastp:
         f"benchmarks/{BASE_PATH}/fastp_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -155,7 +155,7 @@ rule fdedup:
         f"benchmarks/{BASE_PATH}/fdedup_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
             if [ "{PAIRED}" = "True" ]; then
@@ -179,7 +179,7 @@ rule clumpify:
         f"benchmarks/{BASE_PATH}/clumpify_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -201,7 +201,7 @@ rule seqkit:
         f"benchmarks/{BASE_PATH}/seqkit_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         CMD="seqkit rmdup -s {input.r1} -o {output.r1} -j {threads}"
@@ -220,7 +220,7 @@ rule fastuniq:
         f"benchmarks/{BASE_PATH}/fastuniq_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         LIST="results/{wildcards.mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{{wildcards.run}}/fq_list.txt"
@@ -243,7 +243,7 @@ rule prinseqpp:
         f"benchmarks/{BASE_PATH}/prinseqpp_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         GZ_FLAG=""
@@ -271,7 +271,7 @@ rule cdhitdup:
         f"benchmarks/{BASE_PATH}/cdhitdup_{{run}}.tsv"
     resources:
         cpus_per_task=1,
-        mem_mb=32000
+        mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
