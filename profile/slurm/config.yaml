@@ -1,5 +1,5 @@
 executor: slurm
-jobs: 50
+jobs: 10
 latency-wait: 60
 
 slurm-logdir: "slurm_logs"
@@ -11,6 +11,6 @@ resources:
 
 default-resources:
   slurm_partition: "cpu-dedicated"
-  slurm_account: "dedicated-cpu@cirad"
-  runtime: 60
+  slurm_account: "dedicated-cpu@cirad-normal"
+  runtime: 2880
   mem_mb: 2000
