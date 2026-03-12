@@ -14,14 +14,14 @@ OUT_FORMAT = config.get("OutFormat", "fastq")
 RUNS = int(config.get("Runs", 5))
 
 PAIRED_STR = "paired" if PAIRED else "single"
-IN_OUT_STR = f"{'c' if IN_FORMAT == 'fastq.gz' else 'd'}{'c' if OUT_FORMAT == 'fastq.gz' else 'd'}"
+IN_OUT_STR = ("c" if IN_FORMAT == "fastq.gz" else "d") + ("c" if OUT_FORMAT == "fastq.gz" else "d")
 BASE_PATH = "{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}"
 
 def get_base_path(wildcards):
     return f"{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}"
 
 # Core tools that handle both single and paired-end natively
-TOOLS = ["fdedup", "fastp", "clumpify", "prinseqpp", "cdhitdup"]
+TOOLS = ["fdedup_h64", "fdedup_h128", "fastp", "clumpify", "prinseqpp", "cdhitdup"]
 
 if not PAIRED: TOOLS.append("seqkit")
 if PAIRED and IN_FORMAT == "fastq" and OUT_FORMAT == "fastq": TOOLS.append("fastuniq")
@@ -142,30 +142,55 @@ rule fastp:
         fi
         """
 
-rule fdedup:
+rule fdedup_h64:
     input:
         bin="fdedup/target/release/fdedup",
         r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
         r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
     output:
-        r1=temp(f"results/{BASE_PATH}/fdedup/run_{{run}}/R1.{OUT_FORMAT}"),
-        r2=temp(f"results/{BASE_PATH}/fdedup/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
-        status=f"results/{BASE_PATH}/fdedup/run_{{run}}/status.txt"
+        r1=temp(f"results/{BASE_PATH}/fdedup_h64/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/fdedup_h64/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/fdedup_h64/run_{{run}}/status.txt"
     benchmark:
-        f"benchmarks/{BASE_PATH}/fdedup_{{run}}.tsv"
+        f"benchmarks/{BASE_PATH}/fdedup_h64_{{run}}.tsv"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
-            if [ "{PAIRED}" = "True" ]; then
-                CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2}"
-                ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
-            else
-                CMD="{input.bin} -1 {input.r1} -o {output.r1}"
-                ./tools_runner.sh "$CMD" {output.status} {output.r1}
-            fi
-            """
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 64"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 64"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        fi
+        """
+
+rule fdedup_h128:
+    input:
+        bin="fdedup/target/release/fdedup",
+        r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
+        r2=f"generated_reads/{BASE_PATH}/R2.{IN_FORMAT}" if PAIRED else []
+    output:
+        r1=temp(f"results/{BASE_PATH}/fdedup_h128/run_{{run}}/R1.{OUT_FORMAT}"),
+        r2=temp(f"results/{BASE_PATH}/fdedup_h128/run_{{run}}/R2.{OUT_FORMAT}") if PAIRED else [],
+        status=f"results/{BASE_PATH}/fdedup_h128/run_{{run}}/status.txt"
+    benchmark:
+        f"benchmarks/{BASE_PATH}/fdedup_h128_{{run}}.tsv"
+    resources:
+        cpus_per_task=1,
+        mem_mb=33000
+    shell:
+        """
+        if [ "{PAIRED}" = "True" ]; then
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 128"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
+        else
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 128"
+            ./tools_runner.sh "$CMD" {output.status} {output.r1}
+        fi
+        """
 
 rule clumpify:
     input:
@@ -223,8 +248,8 @@ rule fastuniq:
         mem_mb=33000
     shell:
         """
-        LIST="results/{wildcards.mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{{wildcards.run}}/fq_list.txt"
-        mkdir -p results/{wildcards.mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{{wildcards.run}}
+        LIST="results/{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{wildcards.run}/fq_list.txt"
+        mkdir -p "results/{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{wildcards.run}"
         echo "{input.r1}" > $LIST
         echo "{input.r2}" >> $LIST
         CMD="fastuniq -i $LIST -t q -o {output.r1} -p {output.r2}"
@@ -287,8 +312,8 @@ rule cdhitdup:
 
 rule report:
     input:
-        status=expand(f"results/{{{{mreads}}}}M_{PAIRED_STR}_{IN_OUT_STR}/{{tool}}/run_{{run}}/status.txt", tool=TOOLS, run=range(1, RUNS + 1)),
-        benchmarks=expand(f"benchmarks/{{{{mreads}}}}M_{PAIRED_STR}_{IN_OUT_STR}/{{tool}}_{{run}}.tsv", tool=TOOLS, run=range(1, RUNS + 1))
+        status=expand("results/{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/" + "{tool}/run_{run}/status.txt", mreads=VOLUMES, tool=TOOLS, run=range(1, RUNS + 1)),
+        benchmarks=expand("benchmarks/{mreads}M_" + f"{PAIRED_STR}_{IN_OUT_STR}/" + "{tool}_{run}.tsv", mreads=VOLUMES, tool=TOOLS, run=range(1, RUNS + 1))
     output:
         f"results/{BASE_PATH}/report.tsv"
     params:
