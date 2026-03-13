@@ -1,0 +1,269 @@
+# Fastp
+```shell
+Read1 before filtering:
+total reads: 10744844
+total bases: 1611726600
+Q20 bases: 1571091195(97.4788%)
+Q30 bases: 1488410299(92.3488%)
+Q40 bases: 1488410299(92.3488%)
+
+Read2 before filtering:
+total reads: 10744844
+total bases: 1611726600
+Q20 bases: 1582903903(98.2117%)
+Q30 bases: 1512321929(93.8324%)
+Q40 bases: 1512321929(93.8324%)
+
+Read1 after filtering:
+total reads: 10396489
+total bases: 1366157065
+Q20 bases: 1355845571(99.2452%)
+Q30 bases: 1312011435(96.0366%)
+Q40 bases: 1312011435(96.0366%)
+
+Read2 after filtering:
+total reads: 10396489
+total bases: 1366571414
+Q20 bases: 1350276030(98.8076%)
+Q30 bases: 1297371762(94.9363%)
+Q40 bases: 1297371762(94.9363%)
+
+Filtering result:
+reads passed filter: 21180660
+reads failed due to low quality: 223018
+reads failed due to too many N: 1454
+reads failed due to too short: 84538
+reads failed due to adapter dimer: 18
+reads with adapter trimmed: 6852058
+bases trimmed due to adapters: 332902376
+
+Duplication rate: 1.81268%
+
+Insert size peak (evaluated by paired-end reads): 0
+
+JSON report: fastp.json
+HTML report: fastp.html
+
+/scratch/users/ribesr/bench-fdedup/.pixi/envs/default/bin/fastp -i /home/ribesr/scratch_mandril/data/E358_seq2_R1_001.fastq.gz -I /home/ribesr/scratch_mandril/data/E358_seq2_R2_001.fastq.gz -o R1.fastq -O R2.fastq -D
+fastp v1.1.0, time used: 37 seconds
+```
+
+# FDedup H64
+```shell
+Primary input file (R1): /home/ribesr/scratch_mandril/data/E358_seq2_R1_001.fastq.gz
+Primary output file (R1): R1.fastq
+Total estimated hash table capacity: 10054396 fragments
+Secondary input file (R2): /home/ribesr/scratch_mandril/data/E358_seq2_R2_001.fastq.gz
+Secondary output file (R2): R2.fastq
+--- Starting Paired-End Processing ---
+Paired-End Mode: 64-bit Combined Hash
+Processed fragments: 10744844
+Duplicates removed: 1.81%
+Estimated collisions: 3.13e-4%
+Total execution time: 16.98s
+```
+
+# FDedup H128
+```shell
+Primary input file (R1): /home/ribesr/scratch_mandril/data/E358_seq2_R1_001.fastq.gz
+Primary output file (R1): R1.fastq
+Total estimated hash table capacity: 10054396 fragments
+Secondary input file (R2): /home/ribesr/scratch_mandril/data/E358_seq2_R2_001.fastq.gz
+Secondary output file (R2): R2.fastq
+--- Starting Paired-End Processing ---
+Paired-End Mode: 128-bit Combined Hash
+Processed fragments: 10744844
+Estimated collisions: 1.70e-23%
+Duplicates removed: 1.81%
+Total execution time: 17.03s
+```
+
+# Clumpify
+```shell
+WARNING: Using incubator modules: jdk.incubator.vector
+Executing clump.Clumpify [in=/home/ribesr/scratch_mandril/data/E358_seq2_R1_001.fastq.gz, in2=/home/ribesr/scratch_mandril/data/E358_seq2_R2_001.fastq.gz, out=R1.fq, out2=R2.fq, dedupe=t]
+Version 39.79
+
+Read Estimate:          36235123
+Memory Estimate:        24937 MB
+Memory Available:       21674 MB
+Set groups to 13
+Executing clump.KmerSplit [in1=/home/ribesr/scratch_mandril/data/E358_seq2_R1_001.fastq.gz, in2=/home/ribesr/scratch_mandril/data/E358_seq2_R2_001.fastq.gz, out=R1_clumpify_p1_temp%_167c06496657bafd.fq, out2=, groups=13, ecco=false, addname=f, shortname=f, unpair=false, repair=f, namesort=f, ow=true, dedupe=t]
+
+Reset INTERLEAVED to false because paired input files were specified.
+Set INTERLEAVED to false
+Input is being processed as paired
+Writing interleaved.
+Made a comparator with k=31, seed=1, border=1, hashes=4
+Time:                         	14.948 seconds.
+Reads Processed:      21489k 	1437.66k reads/sec
+Bases Processed:       3223m 	215.65m bases/sec
+Executing clump.KmerSort3 [in1=R1_clumpify_p1_temp%_167c06496657bafd.fq, in2=, out=R1.fq, out2=R2.fq, groups=13, ecco=f, addname=false, shortname=f, unpair=f, repair=false, namesort=false, ow=true, dedupe=t]
+
+Making comparator.
+Made a comparator with k=31, seed=1, border=1, hashes=4
+Making 2 fetch threads.
+Starting threads.
+Fetching reads.
+Fetched 816296 reads: 	1.212 seconds.
+Making clumps.
+Clump time: 	0.067 seconds.
+Deduping.
+Dedupe time: 	0.253 seconds.
+Writing.
+Fetching reads.
+Fetched 864487 reads: 	0.206 seconds.
+Making clumps.
+Clump time: 	0.112 seconds.
+Deduping.
+Dedupe time: 	0.216 seconds.
+Writing.
+Fetching reads.
+Fetched 819811 reads: 	0.322 seconds.
+Making clumps.
+Clump time: 	0.103 seconds.
+Deduping.
+Dedupe time: 	0.914 seconds.
+Writing.
+Fetching reads.
+Fetched 808698 reads: 	0.137 seconds.
+Making clumps.
+Clump time: 	0.131 seconds.
+Deduping.
+Dedupe time: 	0.621 seconds.
+Writing.
+Fetching reads.
+Fetched 837046 reads: 	0.810 seconds.
+Making clumps.
+Clump time: 	0.142 seconds.
+Deduping.
+Dedupe time: 	0.126 seconds.
+Writing.
+Fetching reads.
+Fetched 801945 reads: 	0.000 seconds.
+Making clumps.
+Clump time: 	0.474 seconds.
+Deduping.
+Dedupe time: 	0.334 seconds.
+Writing.
+Fetching reads.
+Fetched 827614 reads: 	1.135 seconds.
+Making clumps.
+Clump time: 	0.129 seconds.
+Deduping.
+Dedupe time: 	0.110 seconds.
+Writing.
+Fetching reads.
+Fetched 883267 reads: 	0.076 seconds.
+Making clumps.
+Clump time: 	0.258 seconds.
+Deduping.
+Dedupe time: 	0.626 seconds.
+Writing.
+Fetching reads.
+Fetched 801495 reads: 	1.110 seconds.
+Making clumps.
+Clump time: 	0.058 seconds.
+Deduping.
+Dedupe time: 	0.273 seconds.
+Writing.
+Fetching reads.
+Fetched 804119 reads: 	0.338 seconds.
+Making clumps.
+Clump time: 	0.151 seconds.
+Deduping.
+Dedupe time: 	0.348 seconds.
+Writing.
+Fetching reads.
+Fetched 805941 reads: 	0.877 seconds.
+Making clumps.
+Clump time: 	0.078 seconds.
+Deduping.
+Dedupe time: 	0.111 seconds.
+Writing.
+Fetching reads.
+No more reads to fetch.
+Adding poison.
+Fetched 817891 reads: 	0.313 seconds.
+Making clumps.
+Clump time: 	0.062 seconds.
+Deduping.
+Dedupe time: 	0.111 seconds.
+Writing.
+Fetching reads.
+A fetch thread finished.
+Encountered poison; count=1
+No more reads to fetch.
+Adding poison.
+Fetched 856234 reads: 	0.898 seconds.
+Making clumps.
+Clump time: 	0.053 seconds.
+Deduping.
+Dedupe time: 	0.124 seconds.
+Writing.
+Closing fetch threads.
+A fetch thread finished.
+Closed fetch threads.
+Waiting for writing to complete.
+Write time: 	1.001 seconds.
+Done!
+Time:                         	16.072 seconds.
+Reads Processed:        21489k 	1337.11k reads/sec
+Bases Processed:         3223m 	200.57m bases/sec
+
+Reads In:             21489688
+Clumps Formed:         6182395
+Duplicates Found:       476772	2.219%
+Reads Out:            21012916
+Bases Out:          3151937400
+Total time: 	31.249 seconds.
+```
+Only check the last part for the duplication rate, which is 2.219% in this case.
+
+# Seqkit
+```shell
+[INFO] 572962 duplicated records removed
+```
+
+# Fastuniq
+Does not say anything about the duplication rate.
+
+# Prinseq++
+```shell
+0
+0
+0
+0
+0
+0
+0
+0
+1458281
+0
+0
+0
+0
+0
+0
+0
+0
+```
+This is the number of sequences removed on the 9th line.
+You'll have to use seqkit stats to get the total number of sequences.
+```shell
+[ribesr@io-cpu-05 test]$ pixi run seqkit stats in_R1.fq in_R2.fq
+processed files:  2 / 2 [======================================] ETA: 0s. done
+file      format  type    num_seqs        sum_len  min_len  avg_len  max_len
+in_R1.fq  FASTQ   DNA   10,744,844  1,611,726,600      150      150      150
+in_R2.fq  FASTQ   DNA   10,744,844  1,611,726,600      150      150      150
+```
+
+# CD-HIT-DUP
+At some point in the output, you'll have
+
+```shell
+Number of reads: 10744844
+Number of clusters found: 10550074
+```
+You do number of reads - number of clusters to get the number of duplicates.
+You can calculate the rate with that.

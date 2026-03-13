@@ -32,7 +32,8 @@ rule all:
         mem_mb=2000
     input:
         expand("results/{mreads}M_{paired}_{in_out}/report.tsv", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR),
-        expand("results/{mreads}M_{paired}_{in_out}/performance_plot.png", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR)
+        expand("results/{mreads}M_{paired}_{in_out}/performance_plot.png", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR),
+        expand("results/{mreads}M_{paired}_{in_out}/duplication_rates.tsv", mreads=VOLUMES, paired=PAIRED_STR, in_out=IN_OUT_STR)
 
 rule download_reference:
     output:
@@ -118,6 +119,52 @@ rule install_fdedup:
         RUSTFLAGS="-C linker=$CC" cargo build --release
         """
 
+def get_eval_inputs(wildcards):
+    inputs = {"bin": "fdedup/target/release/fdedup"}
+    # Derive the out format from the wildcard "c" or "d"
+    out_fmt = "fastq.gz" if wildcards.in_out[1] == "c" else "fastq"
+    base = f"results/{wildcards.mreads}M_{wildcards.paired}_{wildcards.in_out}/{wildcards.tool}/run_{wildcards.run}"
+
+    inputs["r1"] = f"{base}/R1.{out_fmt}"
+    if wildcards.paired == "paired":
+        inputs["r2"] = f"{base}/R2.{out_fmt}"
+    return inputs
+
+
+rule eval_leftover_dups:
+    input:
+        unpack(get_eval_inputs)
+    output:
+        log="results/{mreads}M_{paired}_{in_out}/{tool}/run_{run}/fdedup_eval.txt"
+    resources:
+        cpus_per_task=1,
+        mem_mb=8000
+    shell:
+        """
+        if [ "{wildcards.tool}" = "fdedup_h128" ]; then
+            echo "Duplicates removed: NaN%" > {output.log}
+            exit 0
+        fi
+
+        if [ "{wildcards.paired}" = "paired" ]; then
+            {input.bin} -1 {input.r1} -2 {input.r2} -s -H 128 > {output.log} 2>&1 || true
+        else
+            {input.bin} -1 {input.r1} -s -H 128 > {output.log} 2>&1 || true
+        fi
+        """
+
+rule extract_duplication_rates:
+    input:
+        tool_logs=expand("results/{{mreads}}M_{{paired}}_{{in_out}}/{tool}/run_{run}/log.txt",tool=TOOLS,run=range(1,RUNS + 1)),
+        eval_logs=expand("results/{{mreads}}M_{{paired}}_{{in_out}}/{tool}/run_{run}/fdedup_eval.txt",tool=TOOLS,run=range(1,RUNS + 1))
+    output:
+        "results/{mreads}M_{paired}_{in_out}/duplication_rates.tsv"
+    params:
+        tools=TOOLS,
+        runs=RUNS
+    script:
+        "extract_rates.py"
+
 rule fastp:
     input:
         r1=f"generated_reads/{BASE_PATH}/R1.{IN_FORMAT}",
@@ -128,16 +175,18 @@ rule fastp:
         status=f"results/{BASE_PATH}/fastp/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/fastp_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/fastp/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -D"
+            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="fastp -i {input.r1} -o {output.r1} -D"
+            CMD="fastp -i {input.r1} -o {output.r1} -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -153,16 +202,18 @@ rule fdedup_h64:
         status=f"results/{BASE_PATH}/fdedup_h64/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/fdedup_h64_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/fdedup_h64/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 64"
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 64 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 64"
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 64 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -178,16 +229,18 @@ rule fdedup_h128:
         status=f"results/{BASE_PATH}/fdedup_h128/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/fdedup_h128_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/fdedup_h128/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 128"
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 128 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 128"
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 128 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -202,16 +255,18 @@ rule clumpify:
         status=f"results/{BASE_PATH}/clumpify/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/clumpify_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/clumpify/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="clumpify.sh in={input.r1} in2={input.r2} out={output.r1} out2={output.r2} dedupe=t"
+            CMD="clumpify.sh in={input.r1} in2={input.r2} out={output.r1} out2={output.r2} dedupe=t > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="clumpify.sh in={input.r1} out={output.r1} dedupe=t"
+            CMD="clumpify.sh in={input.r1} out={output.r1} dedupe=t > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -224,12 +279,14 @@ rule seqkit:
         status=f"results/{BASE_PATH}/seqkit/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/seqkit_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/seqkit/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
-        CMD="seqkit rmdup -s {input.r1} -o {output.r1} -j {threads}"
+        CMD="seqkit rmdup -s {input.r1} -o {output.r1} -j {threads} > {log} 2>&1"
         ./tools_runner.sh "$CMD" {output.status} {output.r1}
         """
 
@@ -243,6 +300,8 @@ rule fastuniq:
         status=f"results/{BASE_PATH}/fastuniq/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/fastuniq_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/fastuniq/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
@@ -252,7 +311,7 @@ rule fastuniq:
         mkdir -p "results/{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{wildcards.run}"
         echo "{input.r1}" > $LIST
         echo "{input.r2}" >> $LIST
-        CMD="fastuniq -i $LIST -t q -o {output.r1} -p {output.r2}"
+        CMD="fastuniq -i $LIST -t q -o {output.r1} -p {output.r2} > {log} 2>&1"
         ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         """
 
@@ -266,6 +325,8 @@ rule prinseqpp:
         status=f"results/{BASE_PATH}/prinseqpp/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/prinseqpp_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/prinseqpp/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
@@ -276,10 +337,10 @@ rule prinseqpp:
             GZ_FLAG="-out_gz"
         fi
         if [ "{PAIRED}" = "True" ]; then
-            CMD="prinseq++ -fastq {input.r1} -fastq2 {input.r2} -out_good {output.r1} -out_good2 {output.r2} -out_single /dev/null -out_single2 /dev/null -out_bad /dev/null -out_bad2 /dev/null -derep $GZ_FLAG"
+            CMD="prinseq++ -fastq {input.r1} -fastq2 {input.r2} -out_good {output.r1} -out_good2 {output.r2} -out_single /dev/null -out_single2 /dev/null -out_bad /dev/null -out_bad2 /dev/null --VERBOSE 2 -derep $GZ_FLAG > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="prinseq++ -fastq {input.r1} -out_good {output.r1} -out_bad /dev/null -derep $GZ_FLAG"
+            CMD="prinseq++ -fastq {input.r1} -out_good {output.r1} -out_bad /dev/null --VERBOSE 2 -derep $GZ_FLAG > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -294,16 +355,18 @@ rule cdhitdup:
         status=f"results/{BASE_PATH}/cdhitdup/run_{{run}}/status.txt"
     benchmark:
         f"benchmarks/{BASE_PATH}/cdhitdup_{{run}}.tsv"
+    log:
+        f"results/{BASE_PATH}/cdhitdup/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
         mem_mb=33000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="cd-hit-dup -i {input.r1} -i2 {input.r2} -o {output.r1} -o2 {output.r2}"
+            CMD="cd-hit-dup -i {input.r1} -i2 {input.r2} -o {output.r1} -o2 {output.r2} > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="cd-hit-dup -i {input.r1} -o {output.r1}"
+            CMD="cd-hit-dup -i {input.r1} -o {output.r1} > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         # Clean up cluster files created by cd-hit-dup
@@ -331,8 +394,9 @@ rule report:
 
 rule plot:
     input:
-        f"results/{BASE_PATH}/report.tsv"
+        report=f"results/{{BASE_PATH}}/report.tsv",
+        rates=f"results/{{BASE_PATH}}/duplication_rates.tsv"
     output:
-        f"results/{BASE_PATH}/performance_plot.png"
+        f"results/{{BASE_PATH}}/performance_plot.png"
     script:
         "plot_report.py"

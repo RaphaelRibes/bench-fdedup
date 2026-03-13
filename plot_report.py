@@ -2,6 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import os
+import glob
 
 input_file = "results/all_reports.csv"
 output_file = snakemake.output[0]
@@ -13,6 +14,7 @@ if not os.path.exists(input_file):
     plt.savefig(output_file)
     exit(0)
 
+# --- Process Performance Data ---
 df = pd.read_csv(input_file)
 
 # Filter out failed runs
@@ -29,34 +31,56 @@ df['io_out'] = pd.to_numeric(df['io_out'], errors='coerce')
 # Total IO is the sum of input and output IO
 df['total_io'] = df['io_in'] + df['io_out']
 
-# Create a combined category for x-axis to distinguish runs
+# Create a combined category for x-axis
 df['run_type'] = df['reads'].astype(str) + "M|" + df['mode'] + "|" + df['in_out']
 
+# --- Process Duplication Rates Data ---
+rates_files = glob.glob("results/*/duplication_rates.tsv")
+rates_list = []
+
+for f in rates_files:
+    try:
+        rates_list.append(pd.read_csv(f, sep='\t'))
+    except Exception:
+        pass
+
+if rates_list:
+    df_rates = pd.concat(rates_list, ignore_index=True)
+    df_rates['fdedup_rate'] = pd.to_numeric(df_rates['fdedup_rate'], errors='coerce')
+    df_rates['run_type'] = df_rates['reads'].astype(str) + "M|" + df_rates['mode'] + "|" + df_rates['in_out']
+else:
+    df_rates = pd.DataFrame(columns=['run_type', 'fdedup_rate', 'tool'])
+
+# --- Plotting ---
 sns.set_theme(style="whitegrid")
 
-# Create figure with 3 subplots (CPU time, Max RSS, and Total IO)
-fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(22, 6))
+# Create figure with 4 subplots
+fig, axes = plt.subplots(1, 4, figsize=(28, 6))
 
-# Plot CPU Time
-sns.boxplot(data=df, x="run_type", y="s", hue="tool", ax=ax1)
-ax1.set_title("CPU Time (seconds)")
-ax1.set_xlabel("Run Type (Reads | Mode | In/Out)")
-ax1.set_ylabel("Time (s)")
-ax1.tick_params(axis='x', rotation=45)
+# 1. CPU Time
+sns.boxplot(data=df, x="run_type", y="s", hue="tool", ax=axes[0])
+axes[0].set_title("CPU Time (seconds)")
+axes[0].set_ylabel("Time (s)")
 
-# Plot Max RSS
-sns.boxplot(data=df, x="run_type", y="max_rss", hue="tool", ax=ax2)
-ax2.set_title("Maximum Memory Usage (MB)")
-ax2.set_xlabel("Run Type (Reads | Mode | In/Out)")
-ax2.set_ylabel("Memory (MB)")
-ax2.tick_params(axis='x', rotation=45)
+# 2. Max RSS
+sns.boxplot(data=df, x="run_type", y="max_rss", hue="tool", ax=axes[1])
+axes[1].set_title("Maximum Memory Usage (MB)")
+axes[1].set_ylabel("Memory (MB)")
 
-# Plot Total IO
-sns.boxplot(data=df, x="run_type", y="total_io", hue="tool", ax=ax3)
-ax3.set_title("Total I/O (MB)")
-ax3.set_xlabel("Run Type (Reads | Mode | In/Out)")
-ax3.set_ylabel("I/O (MB)")
-ax3.tick_params(axis='x', rotation=45)
+# 3. Total IO
+sns.boxplot(data=df, x="run_type", y="total_io", hue="tool", ax=axes[2])
+axes[2].set_title("Total I/O (MB)")
+axes[2].set_ylabel("I/O (MB)")
+
+# 4. Residual Duplication Rate
+sns.boxplot(data=df_rates, x="run_type", y="fdedup_rate", hue="tool", ax=axes[3])
+axes[3].set_title("Residual Duplicates (Evaluated by FDedup)")
+axes[3].set_ylabel("Remaining Duplicates (%)")
+
+# Apply formatting to all axes
+for ax in axes:
+    ax.set_xlabel("Run Type (Reads | Mode | In/Out)")
+    ax.tick_params(axis='x', rotation=45)
 
 plt.tight_layout()
 plt.savefig(output_file, dpi=300)
