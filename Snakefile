@@ -147,9 +147,9 @@ rule eval_leftover_dups:
         fi
 
         if [ "{wildcards.paired}" = "paired" ]; then
-            {input.bin} -1 {input.r1} -2 {input.r2} -s -H 128 > {output.log} 2>&1 || true
+            {input.bin} -1 {input.r1} -2 {input.r2} -o /dev/null -p /dev/null -s -v -H 128 > {output.log} 2>&1 || true
         else
-            {input.bin} -1 {input.r1} -s -H 128 > {output.log} 2>&1 || true
+            {input.bin} -1 {input.r1} -o /dev/null -s -v -H 128 > {output.log} 2>&1 || true
         fi
         """
 
@@ -210,10 +210,10 @@ rule fdedup_h64:
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 64 > {log} 2>&1"
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -v -H 64 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 64 > {log} 2>&1"
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -v -H 64 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
@@ -237,10 +237,10 @@ rule fdedup_h128:
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
-            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -H 128 > {log} 2>&1"
+            CMD="{input.bin} -1 {input.r1} -2 {input.r2} -o {output.r1} -p {output.r2} -v -H 128 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="{input.bin} -1 {input.r1} -o {output.r1} -H 128 > {log} 2>&1"
+            CMD="{input.bin} -1 {input.r1} -o {output.r1} -v -H 128 > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """

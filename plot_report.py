@@ -73,7 +73,12 @@ axes[2].set_title("Total I/O (MB)")
 axes[2].set_ylabel("I/O (MB)")
 
 # 4. Residual Duplication Rate
-sns.boxplot(data=df_rates, x="run_type", y="fdedup_rate", hue="tool", ax=axes[3])
+if not df_rates.empty:
+    sns.boxplot(data=df_rates, x="run_type", y="fdedup_rate", hue="tool", ax=axes[3])
+else:
+    axes[3].text(0.5, 0.5, 'No duplication rate data available', horizontalalignment='center',
+                 verticalalignment='center')
+
 axes[3].set_title("Residual Duplicates (Evaluated by FDedup)")
 axes[3].set_ylabel("Remaining Duplicates (%)")
 

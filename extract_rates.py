@@ -64,6 +64,13 @@ for tool in tools:
                         clusters = int(clusters_match.group(1))
                         if reads > 0:
                             tool_rate = f"{((reads - clusters) / reads) * 100:.3f}"
+
+                elif tool == "fastuniq":
+                    matches = re.findall(r"Input Reads:\s*(\d+).*?Unique Reads:\s*(\d+)", content, re.DOTALL)
+                    if matches:
+                        total, unique = map(int, matches[-1])
+                        if total > 0:
+                            tool_rate = f"{((total - unique) / total) * 100:.3f}"
         except FileNotFoundError:
             pass
 
