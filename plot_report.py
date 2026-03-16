@@ -45,8 +45,6 @@ for f in rates_files:
         pass
 
 if rates_list:
-    df_rates = pd.concat(rates_list, ignore_index=True)
-    df_rates['fdedup_rate'] = pd.to_numeric(df_rates['fdedup_rate'], errors='coerce')
     df_rates['run_type'] = df_rates['reads'].astype(str) + "M|" + df_rates['mode'] + "|" + df_rates['in_out']
 else:
     df_rates = pd.DataFrame(columns=['run_type', 'fdedup_rate', 'tool'])
@@ -54,8 +52,8 @@ else:
 # --- Plotting ---
 sns.set_theme(style="whitegrid")
 
-# Create figure with 4 subplots
-fig, axes = plt.subplots(1, 4, figsize=(28, 6))
+# Create figure with 3 subplots
+fig, axes = plt.subplots(1, 3, figsize=(21, 6))
 
 # 1. CPU Time
 sns.boxplot(data=df, x="run_type", y="s", hue="tool", ax=axes[0])
@@ -72,15 +70,6 @@ sns.boxplot(data=df, x="run_type", y="total_io", hue="tool", ax=axes[2])
 axes[2].set_title("Total I/O (MB)")
 axes[2].set_ylabel("I/O (MB)")
 
-# 4. Residual Duplication Rate
-if not df_rates.empty:
-    sns.boxplot(data=df_rates, x="run_type", y="fdedup_rate", hue="tool", ax=axes[3])
-else:
-    axes[3].text(0.5, 0.5, 'No duplication rate data available', horizontalalignment='center',
-                 verticalalignment='center')
-
-axes[3].set_title("Residual Duplicates (Evaluated by FDedup)")
-axes[3].set_ylabel("Remaining Duplicates (%)")
 
 # Apply formatting to all axes
 for ax in axes:

@@ -119,44 +119,12 @@ rule install_fdedup:
         RUSTFLAGS="-C linker=$CC" cargo build --release
         """
 
-def get_eval_inputs(wildcards):
-    inputs = {"bin": "fdedup/target/release/fdedup"}
-    # Derive the out format from the wildcard "c" or "d"
-    out_fmt = "fastq.gz" if wildcards.in_out[1] == "c" else "fastq"
-    base = f"results/{wildcards.mreads}M_{wildcards.paired}_{wildcards.in_out}/{wildcards.tool}/run_{wildcards.run}"
-
-    inputs["r1"] = f"{base}/R1.{out_fmt}"
-    if wildcards.paired == "paired":
-        inputs["r2"] = f"{base}/R2.{out_fmt}"
-    return inputs
 
 
-rule eval_leftover_dups:
-    input:
-        unpack(get_eval_inputs)
-    output:
-        log="results/{mreads}M_{paired}_{in_out}/{tool}/run_{run}/fdedup_eval.txt"
-    resources:
-        cpus_per_task=1,
-        mem_mb=8000
-    shell:
-        """
-        if [ "{wildcards.tool}" = "fdedup_h128" ]; then
-            echo "Duplicates removed: NaN%" > {output.log}
-            exit 0
-        fi
-
-        if [ "{wildcards.paired}" = "paired" ]; then
-            {input.bin} -1 {input.r1} -2 {input.r2} -o /dev/null -p /dev/null -s -v -H 128 > {output.log} 2>&1 || true
-        else
-            {input.bin} -1 {input.r1} -o /dev/null -s -v -H 128 > {output.log} 2>&1 || true
-        fi
-        """
 
 rule extract_duplication_rates:
     input:
         tool_logs=expand("results/{{mreads}}M_{{paired}}_{{in_out}}/{tool}/run_{run}/log.txt",tool=TOOLS,run=range(1,RUNS + 1)),
-        eval_logs=expand("results/{{mreads}}M_{{paired}}_{{in_out}}/{tool}/run_{run}/fdedup_eval.txt",tool=TOOLS,run=range(1,RUNS + 1))
     output:
         "results/{mreads}M_{paired}_{in_out}/duplication_rates.tsv"
     params:

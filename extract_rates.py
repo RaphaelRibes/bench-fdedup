@@ -15,19 +15,8 @@ for tool in tools:
     for run in range(1, runs + 1):
         base_path = f"results/{snakemake.wildcards.mreads}M_{snakemake.wildcards.paired}_{snakemake.wildcards.in_out}/{tool}/run_{run}"
         tool_log = f"{base_path}/log.txt"
-        eval_log = f"{base_path}/fdedup_eval.txt"
-
         tool_rate = "NaN"
-        fdedup_rate = "NaN"
 
-        # Parse FDedup H128 Evaluation Log
-        try:
-            with open(eval_log, 'r') as f:
-                match = re.search(r"Duplicates removed:\s*([\d.]+)%", f.read())
-                if match:
-                    fdedup_rate = match.group(1)
-        except FileNotFoundError:
-            pass
 
         # Parse Tool Output Log
         try:
@@ -80,12 +69,11 @@ for tool in tools:
             "in_out": snakemake.wildcards.in_out,
             "tool": tool,
             "run": run,
-            "tool_rate": tool_rate,
-            "fdedup_rate": fdedup_rate
+            "tool_rate": tool_rate
         })
 
 with open(output_file, 'w', newline='') as f:
-    writer = csv.DictWriter(f, fieldnames=["reads", "mode", "in_out", "tool", "run", "tool_rate", "fdedup_rate"],
+    writer = csv.DictWriter(f, fieldnames=["reads", "mode", "in_out", "tool", "run", "tool_rate"],
                             delimiter="\t")
     writer.writeheader()
     writer.writerows(results)
