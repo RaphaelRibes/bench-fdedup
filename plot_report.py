@@ -34,7 +34,7 @@ df['total_io'] = df['io_in'] + df['io_out']
 # Create a combined category for x-axis
 df['run_type'] = df['reads'].astype(str) + "M|" + df['mode'] + "|" + df['in_out']
 
-# --- Process Duplication Rates Data ---
+## --- Process Duplication Rates Data ---
 rates_files = glob.glob("results/*/duplication_rates.tsv")
 rates_list = []
 
@@ -45,6 +45,7 @@ for f in rates_files:
         pass
 
 if rates_list:
+    df_rates = pd.concat(rates_list, ignore_index=True)
     df_rates['run_type'] = df_rates['reads'].astype(str) + "M|" + df_rates['mode'] + "|" + df_rates['in_out']
 else:
     df_rates = pd.DataFrame(columns=['run_type', 'fdedup_rate', 'tool'])
