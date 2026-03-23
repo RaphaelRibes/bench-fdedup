@@ -150,11 +150,15 @@ rule fastp:
         mem_mb=33000
     shell:
         """
+        FASTP_EXTRA=""
+        if [ "{OUT_FORMAT}" = "fastq.gz" ]; then
+            FASTP_EXTRA="-r 6"
+        fi
         if [ "{PAIRED}" = "True" ]; then
-            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -D > {log} 2>&1"
+            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} $FASTP_EXTRA -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="fastp -i {input.r1} -o {output.r1} -D > {log} 2>&1"
+            CMD="fastp -i {input.r1} -o {output.r1} $FASTP_EXTRA -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
