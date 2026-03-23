@@ -231,7 +231,7 @@ rule clumpify:
         f"results/{BASE_PATH}/clumpify/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
-        mem_mb=33000
+        mem_mb=38000
     shell:
         """
         if [ "{PAIRED}" = "True" ]; then
@@ -276,7 +276,7 @@ rule fastuniq:
         f"results/{BASE_PATH}/fastuniq/run_{{run}}/log.txt"
     resources:
         cpus_per_task=1,
-        mem_mb=33000
+        mem_mb=38000
     shell:
         """
         LIST="results/{wildcards.mreads}M_{PAIRED_STR}_{IN_OUT_STR}/fastuniq/run_{wildcards.run}/fq_list.txt"
