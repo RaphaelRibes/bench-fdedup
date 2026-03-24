@@ -9,8 +9,8 @@ bench-single = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 
 bench-paired = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=true InFormat=fastq OutFormat=fastq Runs=10 --retries 3"
 bench-single-gz = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=false InFormat=fastq.gz OutFormat=fastq.gz Runs=10 --retries 3"
 bench-paired-gz = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=true InFormat=fastq.gz OutFormat=fastq.gz Runs=10 --retries 3"
-bench-single-dc = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=false InFormat=fastq OutFormat=fastq.gz Runs=10 --retries 3"
-bench-paired-dc = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=true InFormat=fastq OutFormat=fastq.gz Runs=10 --retries 3"
+bench-single-cd = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=false InFormat=fastq.gz OutFormat=fastq Runs=10 --retries 3"
+bench-paired-cd = "snakemake -c 1 --profile profile/slurm/ --executor slurm --jobs 30 --rerun-incomplete --config Paired=true InFormat=fastq.gz OutFormat=fastq Runs=10 --retries 3"
 
 [activation.env]
 PYTHONNOUSERSITE = "1"
