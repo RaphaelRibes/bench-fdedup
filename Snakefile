@@ -155,10 +155,10 @@ rule fastp:
             FASTP_EXTRA="-z 6"
         fi
         if [ "{PAIRED}" = "True" ]; then
-            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -w 1 $FASTP_EXTRA -D > {log} 2>&1"
+            CMD="fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} -w 1 --disable_adapter_trimming --disable_trim_poly_g --disable_quality_filtering --disable_length_filtering $FASTP_EXTRA -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1} {output.r2}
         else
-            CMD="fastp -i {input.r1} -o {output.r1} -w 1 $FASTP_EXTRA -D > {log} 2>&1"
+            CMD="fastp -i {input.r1} -o {output.r1} -w 1 --disable_adapter_trimming --disable_trim_poly_g --disable_quality_filtering --disable_length_filtering $FASTP_EXTRA -D > {log} 2>&1"
             ./tools_runner.sh "$CMD" {output.status} {output.r1}
         fi
         """
