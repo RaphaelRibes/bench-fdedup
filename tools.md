@@ -33,7 +33,7 @@ Options:
   -V, --version                Print version
 ```
 
-> Cet outils n'est pas installé de base, tu peux le trouver ici: <https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git>
+> Cet outils n'est pas installé de base, tu peux le trouver ici: <https://github.com/RaphaelRibes/FastDedup>
 
 ## In
 

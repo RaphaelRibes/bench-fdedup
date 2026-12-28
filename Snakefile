@@ -113,7 +113,8 @@ rule install_fdedup:
         """
         if [ ! -d "fdedup/.git" ]; then
             rm -rf fdedup
-            git clone https://gitlab.etu.umontpellier.fr/rapha-l-ribes-m2-internship/fdedup.git
+            # Version 1.0.0 is the one measured in the preprint
+            git clone --branch v1.0.0 https://github.com/RaphaelRibes/FastDedup.git fdedup
         fi
         cd fdedup
         RUSTFLAGS="-C linker=$CC" cargo build --release
